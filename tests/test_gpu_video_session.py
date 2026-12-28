@@ -325,6 +325,18 @@ class Session(unittest.TestCase):
             subprocess.run(['bash', '-c', script], env=env, text=True, capture_output=True, check=True, timeout=30)
             self.assertEqual(len((root / 'probe-runs').read_text().splitlines()), 2)
 
+            # Same kernel release, different board or driver binary.
+            directory = root / 'sys/devices/soc/gpu/of_node'
+            directory.mkdir()
+            (directory / 'compatible').write_bytes(b'apple,t8010-gpu\0')
+            script = script.replace('/usr/lib/libvulkan_', '"$FAKE"/libvulkan_')
+            for expected in (3, 4, 4):
+                if expected == 4 and not (root / 'libvulkan_mock.so').exists():
+                    (root / 'libvulkan_mock.so').write_bytes(b'updated')
+                subprocess.run(['bash', '-c', script], env=env, text=True, capture_output=True,
+                               check=True, timeout=30)
+                self.assertEqual(len((root / 'probe-runs').read_text().splitlines()), expected)
+
     def test_decoder_without_gpu_keeps_firefox_sandboxed(self):
         # A software desktop: VA-API applications get the decoder, Firefox (software-drawn) keeps its sandbox.
         env = self.run_session(self.DECODER)

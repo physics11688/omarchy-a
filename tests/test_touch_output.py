@@ -49,6 +49,17 @@ class TouchOutput(unittest.TestCase):
                               '  <touch deviceName="iPad7,5 Touchscreen" mapToOutput="Unknown-1" '
                               'mouseEmulation="no" />\n</labwc_config>\n')
 
+    def test_internal_panel_beats_external_on_same_card(self):
+        for panel in ('eDP-1', 'DSI-1', 'LVDS-1'):
+            xml = self.run_script({'card0-DP-1': 'connected', 'card0-' + panel: 'connected'},
+                                  [('Touch', '2')])
+            self.assertIn('mapToOutput="' + panel + '"', xml)
+
+    def test_opened_card_still_wins_over_unopened_internal_panel(self):
+        xml = self.run_script({'card0-eDP-1': 'connected', 'card1-Unknown-1': 'connected'},
+                              [('Touch', '2')], env={'WLR_DRM_DEVICES': '/dev/dri/card1'})
+        self.assertIn('mapToOutput="Unknown-1"', xml)
+
     def test_names_are_escaped(self):
         xml = self.run_script({'card0-eDP-1': 'connected'}, [('A & "B" <touch>', '2')])
         self.assertIn('deviceName="A &amp; &quot;B&quot; &lt;touch&gt;" mapToOutput="eDP-1"', xml)
