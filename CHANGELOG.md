@@ -14,6 +14,9 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- The power daemon now reports a failed startup if its control socket cannot
+  open. An invalid socket path leaves the staging file untouched.
+
 - ARM64 images built from this fork include GNOME Software with Flathub.
   Install, Remove and Update open the corresponding App Store views. The
   launcher reads exported Flatpak shortcuts and icons in the tablet session.

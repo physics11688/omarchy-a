@@ -1112,6 +1112,11 @@ class EventLoopFixture(unittest.TestCase):
         self.extra_fds = ()
 
     def _start_daemon(self, extra_env=None):
+        self._spawn_daemon(extra_env)
+        self.wait(lambda: self.socket_path.exists() or self.proc.poll() is not None)
+        self.assertIsNone(self.proc.poll(), self.daemon_log.read_text(errors='replace'))
+
+    def _spawn_daemon(self, extra_env=None):
         env = {
             **os.environ,
             'PATH': f'{self.bin_dir}:{os.environ.get("PATH", "/usr/bin:/bin")}',
@@ -1157,7 +1162,6 @@ class EventLoopFixture(unittest.TestCase):
         finally:
             os.close(children_write)
         self.addCleanup(self._stop_daemon, children_read)
-        self.wait(lambda: self.socket_path.exists())
 
     def _stop_daemon(self, children_read):
         self.proc.terminate()
@@ -1226,6 +1230,20 @@ class EventLoopFixture(unittest.TestCase):
             connection.connect(str(self.socket_path))
             connection.sendall(request.encode() + b'\n')
             return connection.recv(128).decode().strip()
+
+
+class StartupFailure(EventLoopFixture):
+    def setUp(self):
+        self._prepare()
+
+    def test_invalid_socket_path_fails_without_touching_staging_file(self):
+        self.socket_path = self.work / ('x' * 120)
+        staging = Path(str(self.socket_path) + '.new')
+        staging.write_text('keep')
+        self._spawn_daemon()
+        self.assertEqual(self.proc.wait(timeout=3), 1)
+        self.assertIn('open_control_socket', self.daemon_log.read_text())
+        self.assertEqual(staging.read_text(), 'keep')
 
 
 class VolumeKeys(EventLoopFixture):

@@ -4829,15 +4829,18 @@ static void handle_control(struct daemon *d, int server_fd)
 static int open_control_socket(const struct daemon *d)
 {
 	char staging[PATH_MAX + 16];
-	snprintf(staging, sizeof(staging), "%s.new", d->socket_path);
-	unlink(staging);
+	int n = snprintf(staging, sizeof(staging), "%s.new", d->socket_path);
 
 	struct sockaddr_un addr;
 	memset(&addr, 0, sizeof(addr));
 	addr.sun_family = AF_UNIX;
-	if (strlen(staging) >= sizeof(addr.sun_path))
+	if (n < 0 || (size_t)n >= sizeof(addr.sun_path)) {
+		errno = ENAMETOOLONG;
 		return -1;
-	memcpy(addr.sun_path, staging, strlen(staging) + 1);
+	}
+	memcpy(addr.sun_path, staging, (size_t)n + 1);
+	if (unlink(staging) < 0 && errno != ENOENT)
+		return -1;
 
 	int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
 	if (fd < 0)
@@ -4964,7 +4967,7 @@ static void read_test_monitor(struct daemon *d)
 	}
 }
 
-static void daemon_run(struct daemon *d)
+static int daemon_run(struct daemon *d)
 {
 	g_sig_wake_fd = d->wake_write;
 	struct sigaction sa_t, sa_i;
@@ -5002,7 +5005,7 @@ static void daemon_run(struct daemon *d)
 	int server_fd = open_control_socket(d);
 	if (server_fd < 0) {
 		perror("open_control_socket");
-		return;
+		return EXIT_FAILURE;
 	}
 	start_dbus(d);
 	take_inhibitor(d);
@@ -5375,6 +5378,7 @@ static void daemon_run(struct daemon *d)
 		sd_bus_unref(d->bus);
 	}
 #endif
+	return EXIT_SUCCESS;
 }
 
 /* --------------------------------------------------------------------------
@@ -5715,6 +5719,5 @@ int main(int argc, char **argv)
 
 	struct daemon d;
 	daemon_init(&d);
-	daemon_run(&d);
-	return 0;
+	return daemon_run(&d);
 }
