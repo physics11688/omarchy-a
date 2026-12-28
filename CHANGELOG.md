@@ -14,6 +14,9 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- The on-screen keyboard checks for readiness sooner on cold starts and
+  queues early show and hide requests while the input process initializes.
+
 - Lock-screen taps no longer send a second wake request after the display check.
   A compositor restart preserves recent shell diagnostics.
 - Touch follows the internal panel when an external monitor shares its card.
