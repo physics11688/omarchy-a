@@ -265,12 +265,19 @@ static void launch(void)
 		;
 }
 
+/* Start with 1, 2, 4, 8, 16 and 32 ms. A slow launch then polls at
+ * 50 ms as before, with a total sleep budget of about two seconds. */
+static int keyboard_retry_ms(int attempt)
+{
+	return attempt < 6 ? 1 << attempt : 50;
+}
+
 static pid_t wait_for_start(void)
 {
 	char status_path[64];
 	char buf[4096];
 
-	for (int i = 0; i < 40; i++) {
+	for (int i = 0; i < 45; i++) {
 		pid_t pid = live_pid();
 		if (pid > 0) {
 			snprintf(status_path, sizeof(status_path),
@@ -296,7 +303,7 @@ static pid_t wait_for_start(void)
 				}
 			}
 		}
-		sleep_ms(50);
+		sleep_ms(keyboard_retry_ms(i));
 	}
 	fprintf(stderr, "Keyboard did not start; see %s\n", g_log_file);
 	exit(1);
@@ -1732,6 +1739,17 @@ static void run_keyboard(void)
 		perror("write pid_file");
 		exit(1);
 	}
+	/* live_pid() can see the new executable before wvkbd has set up
+	 * signalfd. Queue show/hide across exec instead of allowing the
+	 * default SIGUSR action to terminate the new keyboard. */
+	sigset_t controls;
+	sigemptyset(&controls);
+	sigaddset(&controls, SIGUSR1);
+	sigaddset(&controls, SIGUSR2);
+	if (sigprocmask(SIG_BLOCK, &controls, NULL) < 0) {
+		perror("block keyboard signals");
+		exit(1);
+	}
 	setenv("WVKBD_STATE_FILE", g_state_file, 1);
 
 	execv(g_binary, args);
@@ -1946,10 +1964,10 @@ static int run_mode(const char *mode)
 		pid_t pid = live_pid();
 		if (pid) {
 			kill(pid, SIGTERM);
-			for (int i = 0; i < 40; i++) {
+			for (int i = 0; i < 45; i++) {
 				if (!live_pid())
 					break;
-				sleep_ms(50);
+				sleep_ms(keyboard_retry_ms(i));
 			}
 			if (live_pid()) {
 				fprintf(stderr, "Prior keyboard did not stop\n");

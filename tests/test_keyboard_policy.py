@@ -831,6 +831,22 @@ class ReplacedKeyboardTests(unittest.TestCase):
         shutil.copy(fake_wvkbd(), new)
         os.replace(new, self.wvkbd)
 
+    def test_show_while_wvkbd_is_initialising_is_queued(self):
+        # Stop just after exec, before the keyboard blocks its own signals.
+        source = self.runtime / 'delayed.c'
+        source.write_text(FAKE_WVKBD.replace('sigset_t set;', 'raise(SIGSTOP); sigset_t set;'))
+        subprocess.run([os.environ.get('CC', 'cc'), str(source), '-o', str(self.wvkbd)],
+                       check=True, timeout=10)
+        with subprocess.Popen([str(compiled_binary()), 'run'], env=self.env) as proc:
+            try:
+                status = Path(f'/proc/{proc.pid}/status')
+                self.wait_until(lambda: 'State:\tT' in status.read_text(), 'keyboard never stopped')
+                self.keyboard('show')
+                proc.send_signal(signal.SIGCONT)
+                self.wait_until(self.shown, 'show was lost during initialisation')
+            finally:
+                proc.kill()
+
     def test_hide_show_and_toggle_reach_it(self):
         pid = self.start()
         self.replace_wvkbd()
