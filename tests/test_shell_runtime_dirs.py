@@ -84,12 +84,14 @@ class DeviceLost(unittest.TestCase):
         (bin_dir / 'logger').write_text('#!/bin/sh\nexit 0\n')
         (bin_dir / 'logger').chmod(0o755)
         self.shell = subprocess.Popen(['sleep', '60'])
+        self.addCleanup(self.shell.wait, timeout=5)
         self.addCleanup(self.shell.kill)
         script = (f'log={self.log}\n' + function_text(LAUNCHER, 'watch_device_loss') +
-                  f'\nwatch_device_loss {self.shell.pid}\n')
+                  f'\nwatch_device_loss {self.shell.pid} {self.log.stat().st_size}\n')
         self.watcher = subprocess.Popen(
             ['bash', '-c', script],
             env=dict(os.environ, PATH=f'{bin_dir}:{os.environ.get("PATH", "/usr/bin:/bin")}'))
+        self.addCleanup(self.watcher.wait, timeout=5)
         self.addCleanup(self.watcher.kill)
 
     def append(self, text):
@@ -114,7 +116,7 @@ class DeviceLost(unittest.TestCase):
     def test_the_launcher_watches_each_shell_it_starts(self):
         text = LAUNCHER.read_text(encoding='utf-8')
         start = text.index('shell_pid=$!\n')
-        self.assertLess(start, text.index('watch_device_loss "$shell_pid" &', start))
+        self.assertLess(start, text.index('watch_device_loss "$shell_pid" "$log_start" &', start))
 
 
 class HungShell(unittest.TestCase):
@@ -125,5 +127,69 @@ class HungShell(unittest.TestCase):
         self.assertLess(kill, text.index('wait_ready\n  exit', usr1))
 
 
-if __name__ == '__main__':
+class WatchBoundary(unittest.TestCase):
+    def check_log(self, initial, chunks, expected, *, exited=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'log'
+            log.write_text(initial)
+            script = function_text(LAUNCHER, 'watch_device_loss') + r"""
+log=$1
+shift
+chunks=("$@")
+i=0
+sleep() {
+  (( i < ${#chunks[@]} )) || exit 0
+  printf '%s' "${chunks[i++]}" >> "$log"
+}
+logger() { :; }
+kill() {
+  if [[ $1 == -KILL ]]; then echo detected; return; fi
+  (( i == 0 || !exited ))
+}
+watch_device_loss 123 4
+"""
+            out = subprocess.check_output(['bash', '-c', script, '_', str(log), *chunks],
+                                          text=True, timeout=3, env=dict(os.environ, exited=str(int(exited))))
+            self.assertEqual(out.strip(), expected)
+
+    def test_before_first_poll(self):
+        self.check_log('old\ndevice lost', [''], 'detected')
+
+    def test_split_message(self):
+        self.check_log('old\n', ['VK_ERROR_', 'DEVICE_', 'LOST'], 'detected')
+
+    def test_never_join_previous_instance(self):
+        self.check_log('devi', ['ce lost'], '')
+
+    def test_old_watcher_ignores_new_shell_errors(self):
+        self.check_log('old\n', ['device lost'], '', exited=True)
+
+    def test_short_message_split(self):
+        self.check_log('old\n', ['device ', 'lost'], 'detected')
+
+
+class ShellLog(unittest.TestCase):
+    def trim(self, data, prefix=''):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'shell log'
+            log.write_bytes(data)
+            script = prefix + function_text(LAUNCHER, 'trim_shell_log') + '\ntrim_shell_log'
+            subprocess.run(['bash', '-c', script], env=dict(os.environ, log=str(log)),
+                           check=True, timeout=3)
+            self.assertEqual(list(Path(tmp).iterdir()), [log])
+            return log.read_bytes()
+
+    def test_small_log_stays_intact(self):
+        self.assertEqual(self.trim(b'x' * 1048576), b'x' * 1048576)
+
+    def test_only_recent_diagnostics_stay(self):
+        data = b'x' * 1048576 + b'last error'
+        self.assertEqual(self.trim(data), data[-262144:])
+
+    def test_failed_copy_preserves_original(self):
+        data = b'x' * 1048577
+        self.assertEqual(self.trim(data, 'tail() { return 1; }\n'), data)
+
+
+if __name__ == "__main__":
     unittest.main()

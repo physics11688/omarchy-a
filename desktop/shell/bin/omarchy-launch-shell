@@ -71,6 +71,20 @@ prune_dead_instances() {
   return 0
 }
 
+# The runtime directory is backed by RAM. Between launches, keep the last
+# 256 KiB of an oversized log for diagnosis. Never truncate the original if
+# copying fails (for example, when tmpfs is full).
+trim_shell_log() {
+  local size tmp
+  [[ -f $log ]] || return 0
+  size=$(wc -c < "$log") || return 0
+  (( size > 1048576 )) || return 0
+  tmp=$(mktemp "$log.XXXXXX") || return 0
+  if ! tail -c 262144 "$log" > "$tmp" || ! mv -f -- "$tmp" "$log"; then
+    rm -f -- "$tmp"
+  fi
+}
+
 # A shell whose GPU was lost (Mesa: "device lost", Zink: VK_ERROR_DEVICE_LOST,
 # after another process hung the GPU and its reset took the shell's work with
 # it) neither recovers nor exits: Qt waits on a render thread that never
@@ -80,15 +94,21 @@ prune_dead_instances() {
 # when it reports the loss: the loop below starts a new one, with a new GPU
 # context. SIGKILL: a hung shell does not handle SIGTERM. Ends with the shell.
 watch_device_loss() {
-  local pid=$1 from now
-  from=$(wc -c < "$log" 2>/dev/null || echo 0)
+  local pid=$1 first=$2 from=$2 now scan
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2
-    now=$(wc -c < "$log" 2>/dev/null || echo 0)
-    (( now < from )) && from=0
+    now=$(wc -c 2>/dev/null < "$log") || continue
+    if (( now < from )); then first=0; from=0; fi
+    # Keep all but one byte of VK_ERROR_DEVICE_LOST across reads.
+    # Never combine messages from two different shells.
+    scan=$((from - 19))
+    (( scan < first )) && scan=$first
     if (( now > from )) &&
-      tail -c +"$((from + 1))" "$log" 2>/dev/null | head -c "$((now - from))" |
+      tail -c +"$((scan + 1))" "$log" 2>/dev/null | head -c "$((now - scan))" |
         grep -qE 'device lost|VK_ERROR_DEVICE_LOST'; then
+      # The old shell may have exited while we slept and the next one
+      # may already be writing to the same log.
+      kill -0 "$pid" 2>/dev/null || return 0
       logger -t omarchy-shell "the shell lost its GPU; starting it again"
       kill -KILL "$pid" 2>/dev/null
       return 0
@@ -132,10 +152,14 @@ while true; do
   # --no-detailed-logs: the detailed log took every debug message, the full
   # text of each QML file the shell loads among them, about 8 MB an hour on
   # an idle home screen (omarchy-a#159). Warnings and errors are still kept.
+  # Include errors emitted before the background watcher starts.
+  trim_shell_log
+  : >> "$log"
+  log_start=$(wc -c < "$log") || exit 1
   OMARCHY_STARTUP_BACKGROUND="$startup_background" QS_NO_RELOAD_POPUP=1 \
     quickshell -n --no-detailed-logs -p "$OMARCHY_PATH/shell" >> "$log" 2>&1 &
   shell_pid=$!
-  watch_device_loss "$shell_pid" &
+  watch_device_loss "$shell_pid" "$log_start" &
   # bash runs the trap only once wait returns; wait again while the shell lives.
   while true; do
     wait "$shell_pid"

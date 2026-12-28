@@ -14,6 +14,9 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- The desktop recovers from GPU loss reported during startup or across log
+  reads. On restart, shell logs over 1 MiB retain the last 256 KiB to save RAM.
+
 - An SSH connection the computer gave up on while the tablet slept ends by
   itself within about half a minute of waking, and frees its forwarded ports.
 - The PIN screen appears sooner after the tablet starts: about 1.5 seconds
