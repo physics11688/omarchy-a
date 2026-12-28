@@ -53,7 +53,9 @@ jobs:
     # And whether this run is a dev build (ci/dev): every push to main is
     # one; a scheduled run only when this commit, orchard's dev build or the
     # Orchard package repository differs from what the last dev build was built
-    # from (its latest.json), so a quiet hourly check ends here.
+    # from (its latest.json), so a quiet hourly check ends here. A fork builds
+    # what is pushed to it, not every hour's changes elsewhere.
+    if: github.event_name != 'schedule' || github.repository_owner == 'OrchardLinux'
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
@@ -78,9 +80,10 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # A Windows preview must never turn an untagged upstream changelog
-          # into a release on this fork.
-          if [[ $EVENT == workflow_dispatch && $GITHUB_REPOSITORY == physics11688/omarchy-a && $GITHUB_REF == refs/heads/main ]]; then
+          # A fork has upstream's changelog without upstream's tags: its newest
+          # version would be "released" here by any push. A fork publishes dev
+          # builds only.
+          if [[ $GITHUB_REPOSITORY_OWNER != OrchardLinux ]]; then
             printf '%s\n' 'release=' 'kind=' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -95,8 +98,8 @@ jobs:
           RELEASE: ${{ steps.release.outputs.release }}
         run: |
           package_version=${RELEASE#v}
-          # A manually dispatched fork preview may have no inherited version tags.
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch && $GITHUB_REPOSITORY == physics11688/omarchy-a && -z $package_version ]] &&
+          # A fork may have no version tags.
+          if [[ $GITHUB_REPOSITORY_OWNER != OrchardLinux && -z $package_version ]] &&
              ! git describe --tags --match 'v[0-9]*' HEAD >/dev/null 2>&1; then
             base=$(sed -nE 's/^## \[([0-9.]+)\] -.*/\1/p' CHANGELOG.md | head -1)
             test -n "$base"
@@ -210,12 +213,13 @@ jobs:
     # The artwork is drawn on a Mac, and only when boot/ changed: otherwise the
     # kept result of its last drawing is used, on a Linux runner. An Intel
     # Mac: GitHub is short of arm64 Mac runners and drops a job that gets none
-    # within 15 minutes; the drawing is the same on either kind.
+    # within 15 minutes; the drawing is the same on either kind. A fork
+    # draws on Linux: it waited for hours for a Mac and got none.
     if: needs.orchard.outputs.release != '' || github.event_name == 'workflow_dispatch' || needs.orchard.outputs.dev == 'true'
     needs: orchard
     runs-on: ubuntu-24.04
     outputs:
-      runner: ${{ steps.kept.outputs.cache-hit == 'true' && 'ubuntu-24.04' || 'macos-15-intel' }}
+      runner: ${{ (steps.kept.outputs.cache-hit == 'true' || github.repository_owner != 'OrchardLinux') && 'ubuntu-24.04' || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -258,8 +262,13 @@ jobs:
       # `brew install imagemagick librsvg` builds them and their dependencies
       # from source, for hours. Take conda-forge's prebuilt osx-64 builds; only
       # magick and rsvg-convert go on PATH, so setup-python's python stays.
+      - name: Install ImageMagick and librsvg (Ubuntu)
+        if: inputs.reuse_run_id == '' && steps.kept.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q imagemagick librsvg2-bin
       - name: Install ImageMagick and librsvg (conda-forge)
-        if: inputs.reuse_run_id == '' && steps.kept.outputs.cache-hit != 'true'
+        if: inputs.reuse_run_id == '' && steps.kept.outputs.cache-hit != 'true' && runner.os == 'macOS'
         run: |
           curl -fsSL https://micro.mamba.pm/api/micromamba/osx-64/latest | tar -xj -C "$RUNNER_TEMP" bin/micromamba
           "$RUNNER_TEMP/bin/micromamba" create -y -q -r "$RUNNER_TEMP/mamba" -p "$RUNNER_TEMP/art" \
@@ -365,7 +374,7 @@ jobs:
           python -m release.audit out/release/release.toml
       # Keep the exact desktop package separate from the root image.
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.repository == 'physics11688/omarchy-a'
+        if: github.repository_owner != 'OrchardLinux'
         with:
           name: omarchy-recovery-aarch64
           path: |
@@ -392,9 +401,10 @@ jobs:
   userspace-armv7:
     # The 32-bit (armv7h) root of the same commit, for the 32-bit boards: built
     # in Arch Linux ARM's 32-bit environment on an arm64 runner (ci/armv7-container,
-    # ci/build-armv7), beside the 64-bit one.
+    # ci/build-armv7), beside the 64-bit one. A fork leaves it out: its builds
+    # are for 64-bit devices.
     if: >-
-      ${{ !cancelled() && needs.orchard.result == 'success' && needs.artwork.result == 'success'
+      ${{ !cancelled() && github.repository_owner == 'OrchardLinux' && needs.orchard.result == 'success' && needs.artwork.result == 'success'
       && (needs.orchard.outputs.release != '' || github.event_name == 'workflow_dispatch' || needs.orchard.outputs.dev == 'true') }}
     needs: [orchard, artwork-check, artwork]
     runs-on: ubuntu-24.04-arm
@@ -435,7 +445,7 @@ jobs:
     # Both roots staged as one hosted release (release.publish: the 64-bit
     # root as [release], the 32-bit one as [releases.armv7]), with install.sh,
     # the source archive, checksums and the build attestation.
-    if: ${{ !cancelled() && needs.userspace.result == 'success' && needs.userspace-armv7.result == 'success' }}
+    if: ${{ !cancelled() && needs.userspace.result == 'success' && (needs.userspace-armv7.result == 'success' || github.repository_owner != 'OrchardLinux') }}
     needs: [orchard, userspace, userspace-armv7]
     runs-on: ubuntu-24.04
     permissions:
@@ -454,6 +464,7 @@ jobs:
           name: omarchy-release-aarch64
           path: out/release
       - uses: actions/download-artifact@v4
+        if: github.repository_owner == 'OrchardLinux'
         with:
           name: omarchy-release-armv7
           path: out/release-armv7
@@ -463,7 +474,9 @@ jobs:
           DEV: ${{ needs.orchard.outputs.name }}
           TAG: ${{ needs.orchard.outputs.build_tag }}
         run: |
-          python3 -m release.publish --tag "$TAG" --release-dir out/release --release-dir out/release-armv7 --output out/publication
+          directories=(--release-dir out/release)
+          [[ ! -d out/release-armv7 ]] || directories+=(--release-dir out/release-armv7)
+          python3 -m release.publish --tag "$TAG" "${directories[@]}" --output out/publication
           # install.sh: tools' script for a distribution, for Omarchy A. It installs
           # the Orchard app with Omarchy A chosen (--cli: in this terminal); a
           # dev build's offers Omarchy A's dev channel. Nothing is stamped.
@@ -474,10 +487,17 @@ jobs:
           sed -e 's/@SYSTEM@/omarchy-a/' -e "s/--system \"\$SYSTEM\"/--system \"\$SYSTEM\"$channel/" \
             out/distribution-install.sh > out/publication/install.sh
           grep -q '^SYSTEM=omarchy-a$' out/publication/install.sh
+          # The Orchard app's list has OrchardLinux's systems: a fork's own
+          # build is installed by the address of its index, in the terminal.
+          if [[ $GITHUB_REPOSITORY_OWNER != OrchardLinux ]]; then
+            sed "s|@INDEX@|https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/index.toml|" ci/fork-install.sh > out/publication/install.sh
+          fi
           sh -n out/publication/install.sh
           cp out/release/rootfs.json out/release/build-receipt.json out/publication/
-          cp out/release-armv7/rootfs.json out/publication/rootfs-armv7.json
-          cp out/release-armv7/build-receipt.json out/publication/build-receipt-armv7.json
+          if [[ -d out/release-armv7 ]]; then
+            cp out/release-armv7/rootfs.json out/publication/rootfs-armv7.json
+            cp out/release-armv7/build-receipt.json out/publication/build-receipt-armv7.json
+          fi
           git archive --format=tar.gz -o out/publication/omarchy-linux-source.tar.gz HEAD
           (cd out/publication && sha256sum ./* > ../SHA256SUMS && mv ../SHA256SUMS .)
       - name: Attest public build
@@ -572,7 +592,10 @@ jobs:
     # so one address always installs the newest. Dev builds older than 7 days
     # go, the newest always stays. GitHub's
     # "latest" release (the README's install command) never is a pre-release.
-    if: needs.orchard.outputs.dev == 'true' && github.ref == 'refs/heads/main'
+    # A fork has no 32-bit root to wait for.
+    if: >-
+      ${{ !cancelled() && needs.orchard.outputs.dev == 'true' && github.ref == 'refs/heads/main'
+      && needs.test.result == 'success' && needs.publication.result == 'success' }}
     needs: [orchard, test, userspace, userspace-armv7, publication]
     runs-on: ubuntu-24.04
     permissions:

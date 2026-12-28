@@ -21,7 +21,8 @@ import tomllib
 from release.manifests import sha
 
 DISTRO = 'omarchy-a'
-BASE = 'https://github.com/OrchardLinux/' + DISTRO + '/releases/download/'
+# The repository that publishes: a fork's release names its own files.
+BASE = 'https://github.com/' + os.environ.get('GITHUB_REPOSITORY', 'OrchardLinux/' + DISTRO) + '/releases/download/'
 # Root architecture (build-receipt.json) -> its key under [releases] in the hosted index.
 INDEX_KEYS = {'aarch64': None, 'armv7h': 'armv7'}
 

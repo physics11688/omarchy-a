@@ -51,7 +51,7 @@ class CIEfficiency(unittest.TestCase):
         self.assertIn(key, check)
         self.assertIn(key, artwork)
         self.assertIn('runs-on: ${{ needs.artwork-check.outputs.runner }}', artwork)
-        self.assertEqual(artwork.count("steps.kept.outputs.cache-hit != 'true'"), 3)
+        self.assertEqual(artwork.count("steps.kept.outputs.cache-hit != 'true'"), 4)
 
     def test_no_package_but_omarchy_a_is_built_here(self):
         # Mesa, wlroots, Labwc and the rest come built from the Orchard package repository.

@@ -6,6 +6,7 @@ foreground color is supplied by the framebuffer renderer, not baked into bits.
 """
 import argparse
 from pathlib import Path
+import shutil
 import subprocess
 
 SIZE = 600
@@ -23,7 +24,8 @@ def main():
     png = subprocess.run(['rsvg-convert', '-w', str(global_size), '-h', str(global_size),
                           str(HERE / 'artwork/omarchy-logo.svg')],
                          check=True, capture_output=True).stdout
-    alpha = subprocess.run(['magick', 'png:-', '-alpha', 'extract', '-depth', '8',
+    # ImageMagick 6, as Ubuntu has it, calls the same program convert.
+    alpha = subprocess.run([shutil.which('magick') or 'convert', 'png:-', '-alpha', 'extract', '-depth', '8',
                             'gray:-'], input=png, check=True, capture_output=True).stdout
     if len(alpha) != global_size * global_size:
         raise ValueError('Unexpected raster dimensions')
