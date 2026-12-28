@@ -138,6 +138,13 @@ $browse.Add_Click({
     $dialog.Dispose()
 })
 $null = Add-OrchardControl $form Label '先にバックアップを取ってください。結果は別の画面に表示します。インストールは、その画面で INSTALL と入力するまで始まりません。' 16 682 588 52
+# A small laptop's screen is lower than the window: scroll it there.
+$space = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height
+if ($form.Height -gt $space) {
+    $form.AutoScroll = $true
+    $form.Height = $space
+    $form.Width += [Windows.Forms.SystemInformation]::VerticalScrollBarWidth
+}
 if ($Picture) {
     $form.Show()
     [System.Windows.Forms.Application]::DoEvents()
