@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Probe the shipped remote without changing the user's Flatpak installation.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd)
-repo=$root/system/overlay/usr/share/flatpak/remotes.d/flathub.flatpakrepo
+# The flatpak package brings it on the tablet; elsewhere Flathub's own.
+repo=/usr/share/flatpak/remotes.d/flathub.flatpakrepo
+[[ -f $repo ]] || repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 command -v flatpak >/dev/null || { echo "flatpak が必要です" >&2; exit 127; }
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

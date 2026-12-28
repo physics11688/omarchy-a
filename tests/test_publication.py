@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from release import manifests
-from release.publish import publish
+from release.publish import BASE, publish
 from test_manifests_and_recovery import ORCHARD, release_files
 
 
@@ -40,7 +40,7 @@ class HostedPublication(unittest.TestCase):
             receipts = [doc['root'], doc['root']['map'], doc['logo']]
             for receipt in receipts:
                 self.assertNotIn('file', receipt)
-                self.assertIn('/OrchardLinux/omarchy-a/releases/download/v1.2.3/', receipt['url'])
+                self.assertTrue(receipt['url'].startswith(BASE + 'v1.2.3/'), receipt['url'])
             self.assertEqual(sorted(p.name for p in output.iterdir()),
                              ['index.toml', 'logo.bin', 'release.toml', 'root.blocks.zst', 'root.map.json'])
             self.assertEqual((root / 'local/index.toml').read_bytes(), original)

@@ -1,7 +1,4 @@
 """Flatpak store integration without contacting the host's package manager."""
-import base64
-import configparser
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,7 +11,6 @@ from release.package import local_recipe
 ROOT = Path(__file__).resolve().parents[1]
 SHELL = ROOT / 'desktop/shell'
 SESSION = ROOT / 'desktop/configuration/login-session'
-REMOTE = ROOT / 'system/overlay/usr/share/flatpak/remotes.d/flathub.flatpakrepo'
 
 
 class Store(unittest.TestCase):
@@ -50,13 +46,10 @@ sha256sums=('abc'
         output = self.shell('-c', source + 'echo "${depends_aarch64[*]}"; echo "${depends_armv7h[*]}"')
         self.assertEqual(output.splitlines(), ['mesa gnome-software flatpak xdg-desktop-portal-gtk', 'original'])
 
-    def test_flathub_definition(self):
-        config = configparser.ConfigParser(interpolation=None)
-        config.read(REMOTE)
-        repo = config['Flatpak Repo']
-        self.assertEqual(repo['Url'], 'https://dl.flathub.org/repo/')
-        key = base64.b64decode(repo['GPGKey'], validate=True)
-        self.assertEqual(hashlib.sha256(key).hexdigest(), '8bdc20abc4e19c0796460beb5bfe0e7aa4138716999e19c6f2dbdd78cc41aeaa')
+    def test_flathub_comes_with_flatpak_alone(self):
+        # Arch's flatpak package owns this file: a second one in ours stopped
+        # every image build ("exists in both 'flatpak' and 'omarchy-a'").
+        self.assertFalse((ROOT / 'system/overlay/usr/share/flatpak').exists())
 
     def test_menu_preserves_native_package_picker(self):
         lines = (SHELL / 'default/omarchy/omarchy-menu.jsonc').read_text().splitlines()

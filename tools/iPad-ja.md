@@ -201,7 +201,7 @@ flatpak remotes --show-details
 flatpak --default-arch
 ```
 
-Flathub の設定ファイルは公式の https://dl.flathub.org/repo/flathub.flatpakrepo を同梱しています。既存の設定や過去に削除したリポジトリは自動で上書きしません。flathub が未登録で、個人用に追加したい場合のみ次を実行します。
+Flathub の設定ファイルは公式の https://dl.flathub.org/repo/flathub.flatpakrepo で、flatpak パッケージに含まれています。既存の設定や過去に削除したリポジトリは自動で上書きしません。flathub が未登録で、個人用に追加したい場合のみ次を実行します。
 
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
