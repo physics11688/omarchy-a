@@ -10,7 +10,7 @@ set -e
 desktop_id="${1-}"
 entry_name="${2-}"
 
-if [[ -z $desktop_id ]]; then
+if [[ -z $desktop_id || $desktop_id == */* ]]; then
   echo "Usage: omarchy-remove-launcher-entry <desktop-id> <name>" >&2
   exit 1
 fi
@@ -83,16 +83,24 @@ case "$desktop_file" in
   /var/lib/flatpak/exports/share/applications/*) scope=--system ;;
   *) scope= ;;
 esac
-if [[ -n $scope ]] && command -v flatpak >/dev/null; then
+if [[ -n $scope ]]; then
+  if ! command -v flatpak >/dev/null; then
+    echo "Flatpak is required to manage $desktop_file_name" >&2
+    exit 1
+  fi
   app=$(sed -n 's/^X-Flatpak=//p' "$desktop_file" | head -1)
   app=${app:-$desktop_name}
-  if [[ $app =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]+$ ]] && flatpak info "$scope" "$app" >/dev/null 2>&1; then
-    if command -v gnome-software >/dev/null; then
-      exec gnome-software --details="$app"
-    fi
-    uninstall_in_terminal "flatpak uninstall $scope $app"
+  if [[ ! $app =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]+$ ]]; then
+    echo "Invalid Flatpak ID in $desktop_file_name" >&2
+    exit 1
+  fi
+  # Never retry an exported shortcut as an unscoped package or web app.
+  flatpak info "$scope" "$app" >/dev/null
+  if command -v gnome-software >/dev/null && gnome-software --details="$app"; then
     exit 0
   fi
+  uninstall_in_terminal "flatpak uninstall $scope $app"
+  exit 0
 fi
 
 if [[ $exec_line =~ omarchy-launch-webapp|omarchy-webapp-handler ]]; then

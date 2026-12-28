@@ -105,3 +105,49 @@ sha256sums=('abc'
         result = self.shell(SHELL / 'bin/omarchy-remove-launcher-entry', 'org.example.Editor-extra')
         self.assertEqual(result.strip(), '--details=org.example.Editor')
         self.assertTrue((apps / 'org.example.Editor-extra.desktop').is_symlink())
+
+    def test_failed_lookup_stops_before_unscoped_retry(self):
+        apps = self.export_app()
+        self.fake('flatpak', 'echo "$@" >&2; exit 7')
+        self.fake('omarchy-cmd-present', 'exit 0')
+        result = subprocess.run(['bash', SHELL / 'bin/omarchy-remove-launcher-entry',
+                                 'org.example.Editor-extra'], env=self.env,
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(result.stderr.strip(), 'info --user org.example.Editor')
+        self.assertTrue((apps / 'org.example.Editor-extra.desktop').is_symlink())
+
+    def test_failed_gui_keeps_scope_and_app_id(self):
+        self.export_app()
+        self.fake('flatpak', 'exit 0')
+        self.fake('gnome-software', 'exit 1')
+        self.fake('omarchy-launch-floating-terminal-with-presentation',
+                  'echo "$1" > "$HOME/request"')
+        output = self.shell('-c', 'bash "$1" org.example.Editor-extra', 'test',
+                            SHELL / 'bin/omarchy-remove-launcher-entry')
+        self.assertEqual(output.strip(), 'terminal')
+        import time
+        request = self.home / 'request'
+        for _ in range(100):
+            if request.exists() and request.stat().st_size:
+                break
+            time.sleep(.01)
+        self.assertEqual(request.read_text().strip(), 'flatpak uninstall --user org.example.Editor')
+
+    def test_flathub_probe_rejects_empty_and_failed_catalogs(self):
+        self.env['TMPDIR'] = str(self.home)
+        for body, code, message in [
+            ('echo org.example.App', 0, 'ARM64: 1'),
+            ('exit 0', 1, '一覧'),
+            ('echo "SSL certificate" >&2; exit 1', 1, '信頼済みCA'),
+            ('echo "GPG signature" >&2; exit 1', 1, '署名'),
+        ]:
+            with self.subTest(body=body):
+                self.fake('flatpak', 'test "$HOME" != "$TMPDIR" || exit 9\n'
+                          'test "$2" != remote-add || exit 0\n' + body)
+                result = subprocess.run(['bash', ROOT / 'tools/check-flathub.sh'],
+                                        env=self.env, capture_output=True,
+                                        text=True, timeout=5)
+                self.assertEqual(result.returncode, code)
+                self.assertIn(message, result.stdout + result.stderr)
+                self.assertEqual(list(self.home.iterdir()), [self.bin])
