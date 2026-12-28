@@ -121,6 +121,33 @@ def make_sysroot(root, *, include_aspm=True, include_thresholds=True, include_ii
     return files
 
 
+class ProfileList(unittest.TestCase):
+    def test_active_and_inactive_rows_with_available_awk_implementations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctl = Path(tmp) / 'powerprofilesctl'
+            ctl.write_text("""#!/bin/sh
+test "$1" = list || exit 1
+cat <<'LIST'
+  performance:
+    CpuDriver:  placeholder
+* balanced:
+  power-saver:
+LIST
+""")
+            ctl.chmod(0o755)
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'])
+            for awk in {'awk', 'mawk', 'gawk'}:
+                binary = shutil.which(awk)
+                if not binary:
+                    continue
+                with self.subTest(awk=awk):
+                    link = Path(tmp) / 'awk'
+                    link.unlink(missing_ok=True)
+                    link.symlink_to(binary)
+                    rows = subprocess.check_output([LIST_SCRIPT, '--active-state'], env=env, text=True)
+                    self.assertEqual(rows.splitlines(), ['power-saver\t0', 'balanced\t1', 'performance\t0'])
+
+
 class Packaging(unittest.TestCase):
     @unittest.skipUnless(shutil.which('bash'), 'bash runs desktop/install-tree')
     def test_unit_policy_activation_and_binaries_are_packaged(self):

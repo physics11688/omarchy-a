@@ -14,6 +14,9 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- Power settings list the available profiles and highlight the active one
+  even when the system uses mawk.
+
 - The power daemon now reports a failed startup if its control socket cannot
   open. An invalid socket path leaves the staging file untouched.
 
