@@ -227,6 +227,7 @@ var SECTIONS = [
     iconEntry: "update",
     groups: [
       { label: "", rows: [
+        { entry: "update.store" },
         { entry: "update.omarchy" },
         { entry: "update.channel" },
         { entry: "update.kernel" },
