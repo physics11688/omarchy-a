@@ -14,6 +14,13 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- Lock-screen taps no longer send a second wake request after the display check.
+  A compositor restart preserves recent shell diagnostics.
+- Touch follows the internal panel when an external monitor shares its card.
+  The GPU is tested again when driver libraries or board compatibility change.
+- With Fcitx 5 and Mozc configured, omarchy-japanese selects Japanese input
+  and can launch an app with the input modules enabled.
+
 - The desktop recovers from GPU loss reported during startup or across log
   reads. On restart, shell logs over 1 MiB retain the last 256 KiB to save RAM.
 
