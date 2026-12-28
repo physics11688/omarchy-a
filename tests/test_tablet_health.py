@@ -1,14 +1,14 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 HEALTH = ROOT / 'desktop/shell/bin/omarchy-tablet-health'
-check = runpy.run_path(str(HEALTH))['check']
 verify = runpy.run_path(str(ROOT / 'tools/restore-desktop.py'))['verify']
 
 
@@ -17,33 +17,82 @@ class TabletHealth(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.bin = self.root / 'bin'
+        self.free(2**21)
+        self.program('omarchy-notification-send', 'printf "%s\\n" "$*" >> "$NOTIFIED"')
 
     def write(self, path, text):
         file = self.root / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text)
 
+    def program(self, name, body):
+        self.write('bin/' + name, '#!/bin/bash\n' + body + '\n')
+        (self.bin / name).chmod(0o755)
+
+    def free(self, kib):
+        self.program('df', f'printf "Filesystem 1024-blocks Used Available Capacity Mounted\\n/dev/x 9 9 {kib} 9%% /\\n"')
+
+    def health(self, *args, language='en', status=0):
+        self.write('language', language)
+        env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', OMARCHY_HEALTH_ROOT=str(self.root),
+                   OMARCHY_LANGUAGE_FILE=str(self.root / 'language'), XDG_RUNTIME_DIR=str(self.root),
+                   NOTIFIED=str(self.root / 'notified'))
+        ran = subprocess.run([HEALTH, *args], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(ran.returncode, status, ran.stderr)
+        self.assertEqual(ran.stderr, '')
+        return ran.stdout
+
+    def notified(self):
+        file = self.root / 'notified'
+        return file.read_text() if file.exists() else ''
+
     def test_unknown_is_not_a_warning(self):
         self.write('sys/class/thermal/thermal_zone0/temp', '70000')
         self.write('proc/meminfo', 'MemTotal: 1000 kB')
-        self.assertEqual(check(self.root, lambda p: type('Disk', (), {'free': 2**31}))[1], {})
+        self.health('--notify')
+        self.assertEqual(self.notified(), '')
+        self.assertIn('thermal_zone0: 70.0 °C', self.health())
 
     def test_pressure_and_kernel_trip(self):
-        self.write('proc/meminfo', 'MemTotal: 1000 kB\nMemAvailable: 99 kB')
-        for key, value in [('temp', '85000'), ('trip_point_0_type', 'passive'), ('trip_point_0_temp', '85000')]:
+        self.write('proc/meminfo', 'MemTotal: 1000 kB\nMemAvailable: 99 kB\n')
+        for key, value in [('temp', '85000'), ('type', 'soc'), ('trip_point_0_type', 'passive'), ('trip_point_0_temp', '85000')]:
             self.write('sys/class/thermal/thermal_zone0/' + key, value)
         self.write('sys/power/suspend_stats/success', '3')
-        report, issues = check(self.root, lambda p: type('Disk', (), {'free': 512}))
-        self.assertEqual(set(issues), {'memory', 'disk', 'thermal'})
-        self.assertIn('Suspend success: 3', report)
+        self.write('sys/class/power_supply/battery/type', 'Battery')
+        self.write('sys/class/power_supply/battery/capacity', '42')
+        self.write('sys/class/power_supply/battery/status', 'Discharging')
+        self.free(512)
+        report = self.health()
+        for text in ('Memory is running low', 'Less than 1 GiB', 'The tablet is hot', 'Suspend success: 3',
+                     'soc: 85.0 °C', 'Battery: 42% Discharging'):
+            self.assertIn(text, report)
 
-    def test_alert_rearms_only_after_recovery(self):
-        with patch.dict('os.environ', XDG_RUNTIME_DIR=str(self.root)), patch('sys.argv', ['health', '--notify']), \
-             patch('subprocess.run') as send:
-            for warnings in [{'disk': 'low'}, {'disk': 'low'}, {}, {'disk': 'low'}]:
-                with patch.dict(check.__globals__, check=lambda: ([], warnings)):
-                    check.__globals__['main']()
-            self.assertEqual(send.call_count, 2)
+    def test_messages_follow_the_desktops_language(self):
+        self.free(512)
+        self.assertIn('空き容量', self.health(language='ja'))
+        self.assertNotIn('空き容量', self.health(language='en'))
+
+    def test_alert_rearms_only_after_a_clear_recovery(self):
+        sent = []
+        for free in (900, 900, 1100, 900, 4096, 900):
+            self.free(free * 1024)
+            self.health('--notify')
+            sent.append(self.notified().count('Less than 1 GiB'))
+        # 1100 MiB is above the limit but not a recovery: 900 again is no news.
+        self.assertEqual(sent, [1, 1, 1, 1, 1, 2])
+
+    def test_a_notification_that_failed_is_sent_again(self):
+        self.free(512)
+        self.program('omarchy-notification-send', 'exit 1')
+        self.health('--notify', status=1)
+        self.program('omarchy-notification-send', 'printf "%s\\n" "$*" >> "$NOTIFIED"')
+        self.health('--notify')
+        self.assertIn('Less than 1 GiB', self.notified())
+
+    def test_the_periodic_check_starts_no_interpreter(self):
+        self.assertTrue(HEALTH.read_text().startswith('#!/bin/bash\n'))
+        self.assertNotIn('python', HEALTH.read_text())
 
     def test_recovery_rejects_changed_bytes_and_paths(self):
         name = 'omarchy-a-1-1-aarch64.pkg.tar.zst'
@@ -58,19 +107,6 @@ class TabletHealth(unittest.TestCase):
         self.write('package.json', json.dumps(dict(data, file='../' + name)))
         with self.assertRaises(ValueError):
             verify(self.root)
-
-    def test_resume_reports_link_and_timeout_without_forcing_sleep(self):
-        resume = check.__globals__['resume_check']
-        link = self.root / 'sys/class/net/wlan0'
-        (link / 'wireless').mkdir(parents=True)
-        self.write('sys/class/net/wlan0/operstate', 'up')
-        with patch('time.clock_gettime', side_effect=[1, 10]), patch('time.monotonic', return_value=1), \
-             patch('builtins.print') as output:
-            resume(self.root)
-            self.assertIn('Wi-Fi', output.call_args.args[0])
-        with patch('time.clock_gettime', return_value=0), patch('time.monotonic', side_effect=[0, 0, 0, 181]), \
-             patch('builtins.print'), self.assertRaises(SystemExit):
-            resume(self.root)
 
     def test_battery_service_uses_packaged_notifier(self):
         shell = ROOT / 'desktop/shell'

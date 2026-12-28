@@ -14,6 +14,13 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- Installs from Windows without a Raspberry Pi or a Mac: one PowerShell line
+  sets up WSL2, usbipd-win and Orchard, then runs the installer. The window
+  (`Orchard.cmd`) installs and starts the device from the PC too, and opens
+  under Windows' default script policy, which stopped it before.
+- The tablet health check no longer starts Python every five minutes, speaks
+  the desktop's language and doesn't repeat a warning whose value hovers
+  around its limit.
 - The Windows launcher stages a manual ARM64 build with its matching
   recovery package. A desktop update warns that it can replace fork changes.
 - Low battery alerts now use the shipped notifier. Tablet health reports

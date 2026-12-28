@@ -347,8 +347,8 @@ class Session(unittest.TestCase):
             directory.mkdir()
             (directory / 'compatible').write_bytes(b'apple,t8010-gpu\0')
             script = script.replace('/usr/lib/libvulkan_', '"$FAKE"/libvulkan_')
-            for expected in (3, 4, 4):
-                if expected == 4 and not (root / 'libvulkan_mock.so').exists():
+            for expected in (9, 10, 10):
+                if expected == 10 and not (root / 'libvulkan_mock.so').exists():
                     (root / 'libvulkan_mock.so').write_bytes(b'updated')
                 subprocess.run(['bash', '-c', script], env=env, text=True, capture_output=True,
                                check=True, timeout=30)

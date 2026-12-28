@@ -1,0 +1,133 @@
+"""tools/windows: the installer that runs Orchard in WSL2, against stand-ins for
+wsl.exe, usbipd.exe and winget.exe. The runs need PowerShell (pwsh)."""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+WINDOWS = Path(__file__).resolve().parents[1] / 'tools/windows'
+PWSH = shutil.which('pwsh')
+BOM = b'\xef\xbb\xbf'
+
+WSL = r'''#!/bin/bash
+echo "wsl $*" >> "$T/calls"
+case $1 in
+  --version) [[ -f $T/wsl ]] || exit 1; echo "WSL バージョン: $(<"$T/wsl").0" ;;
+  --list) [[ ! -f $T/distro ]] || printf 'Ubuntu\r\nOrchard\r\n' ;;
+  --install) [[ ! -f $T/no-virtualisation ]] || exit 1; touch "$T/distro" ;;
+  --distribution)
+    # wsl.exe ... --exec /bin/bash -c SCRIPT, with /root and the network elsewhere.
+    script=${*: -1}
+    HOME=$T PATH=$T/linux:$PATH /bin/bash -c "${script//\/root\//$T/}" ;;
+esac
+'''
+
+
+class Files(unittest.TestCase):
+    def test_encodings_are_what_windows_reads(self):
+        # Windows PowerShell 5.1 reads a file without a mark in the old code page.
+        for file in WINDOWS.glob('*.ps1'):
+            data = file.read_bytes()
+            self.assertTrue(data.isascii() or data.startswith(BOM), file.name)
+        # `irm | iex` runs the text itself, where a mark is a syntax error.
+        self.assertTrue((WINDOWS / 'install.ps1').read_bytes().isascii())
+
+    def test_the_bootstrap_fetches_files_that_exist(self):
+        text = (WINDOWS / 'install.ps1').read_text()
+        names = re.findall(r"'([\w-]+\.(?:ps1|cmd))'", text)
+        self.assertIn('Install-Orchard.ps1', names)
+        for name in names:
+            self.assertTrue((WINDOWS / name).is_file(), name)
+
+    def test_the_window_opens_under_windows_default_policy(self):
+        self.assertIn(b'-ExecutionPolicy Bypass', (WINDOWS / 'Orchard.cmd').read_bytes())
+        self.assertIn("'-ExecutionPolicy','Bypass'", (WINDOWS / 'Orchard-Desktop.ps1').read_text(encoding='utf-8-sig'))
+
+
+@unittest.skipUnless(PWSH, 'needs PowerShell')
+class Installer(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.program('bin/wsl.exe', WSL)
+        self.program('bin/winget.exe', '#!/bin/bash\necho "winget $*" >> "$T/calls"\necho 5.3.0 > "$T/usbipd"\n'
+                     'cp "$T/usbipd.exe" "$T/bin/usbipd.exe"\n')
+        self.program('usbipd.exe', '#!/bin/bash\n[[ $1 != --version ]] || echo "$(<"$T/usbipd")+12.Branch.master"\n'
+                     '[[ $1 != list ]] || printf "Connected:\\n1-4    05ac:12ab  Apple Mobile Device  Not shared\\n"\n')
+        self.program('linux/curl', '#!/bin/bash\nwhile (( $# )); do [[ $1 != -o ]] || out=$2; shift; done\n'
+                     'echo "echo tools-install \\$* >> $T/calls" > "$out"\n')
+        self.program('linux/ssh-keygen', '#!/bin/bash\n')
+        self.program('linux/wslpath', '#!/bin/bash\necho "$2"\n')
+        self.program('linux/orchard', '#!/bin/bash\nprintf "orchard" >> "$T/calls"; printf " [%s]" "$@" >> "$T/calls"; echo >> "$T/calls"\n')
+
+    def program(self, path, text):
+        file = self.tmp / path
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(text)
+        file.chmod(0o755)
+
+    def run_installer(self, *args, answer='INSTALL\n'):
+        env = dict(os.environ, T=str(self.tmp), PATH=f'{self.tmp}/bin:{os.environ["PATH"]}', OS='Windows_NT',
+                   DOTNET_SYSTEM_GLOBALIZATION_INVARIANT='1', POWERSHELL_TELEMETRY_OPTOUT='1')
+        ran = subprocess.run([PWSH, '-NoProfile', '-File', WINDOWS / 'Install-Orchard.ps1', *args], env=env,
+                             input=answer, capture_output=True, text=True, timeout=90)
+        calls = self.tmp / 'calls'
+        return ran, calls.read_text() if calls.exists() else ''
+
+    def test_a_new_pc_gets_everything_then_the_system(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        ran, calls = self.run_installer()
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        order = ['winget install --exact --id dorssel.usbipd-win',
+                 'wsl --install --distribution Ubuntu-24.04 --name Orchard --no-launch',
+                 'tools-install --cli', 'orchard [setup] [usbipd]', 'orchard [install] [omarchy-a] [--channel] [stable]']
+        at = [calls.find(text) for text in order]
+        self.assertNotIn(-1, at, calls)
+        self.assertEqual(at, sorted(at))
+
+    def test_a_second_run_installs_nothing_again_and_starts_the_device(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        self.run_installer('-Action', 'Setup')
+        (self.tmp / 'calls').unlink()
+        ran, calls = self.run_installer('-Action', 'Launch')
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('orchard [launch]', calls)
+        self.assertNotIn('winget', calls)
+        self.assertNotIn('wsl --install', calls)
+
+    def test_a_build_of_ones_own_is_passed_by_path(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        folder = self.tmp / "my build 日本語 $(id) 'x'"
+        folder.mkdir()
+        (folder / 'release.toml').write_text('')
+        ran, calls = self.run_installer('-Manifest', str(folder))
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(f'orchard [install] [{folder}/release.toml]\n', calls)
+
+    def test_without_the_typed_word_the_device_is_left_alone(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        ran, calls = self.run_installer(answer='install\n')
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertNotIn('orchard [install]', calls)
+
+    def test_check_changes_nothing(self):
+        ran, calls = self.run_installer('-Action', 'Check')
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn('未導入', ran.stdout)
+        self.assertEqual(calls, 'wsl --version\n')
+
+    def test_a_failed_environment_says_what_to_check(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        (self.tmp / 'no-virtualisation').touch()
+        ran, calls = self.run_installer()
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn('BIOS/UEFI', ran.stdout + ran.stderr)
+        self.assertNotIn('orchard', calls)
+
+
+if __name__ == '__main__':
+    unittest.main()

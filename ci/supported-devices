@@ -80,10 +80,12 @@ def confirmed_chips(table):
 
 
 def chip_range(table):
-    """(lowest, highest) chip orchard covers: the first and last of its Chips table."""
+    """(lowest, highest) A-series chip orchard covers: the first and last of its
+    Chips table, which lists other makers' chips (MT8127, MSM8974 Pro) after them."""
     section = table.split('\n## Chips', 1)[1].split('\n## ', 1)[0]
     names = [line.strip('|').split('|')[0].strip() for line in section.splitlines() if line.startswith('|')][2:]
-    return names[0], names[-1]
+    apple = [name for name in names if re.match(r'A\d+', name)]
+    return apple[0], apple[-1]
 
 
 def block(table):

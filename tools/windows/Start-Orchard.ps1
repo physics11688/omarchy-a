@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)]
-    [ValidatePattern('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$')]
+    [ValidatePattern('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*\z')]
     [string]$Target,
     [ValidateSet('Check','Setup','Install','Launch')]
     [string]$Action='Check',
-    [ValidatePattern('^[a-zA-Z0-9_./-]+$')]
+    [ValidatePattern('^[a-zA-Z0-9_./-]+\z')]
     [string]$PiManifest
 )
 $ErrorActionPreference = 'Stop'

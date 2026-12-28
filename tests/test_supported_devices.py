@@ -54,6 +54,10 @@ class SupportedDevices(unittest.TestCase):
         self.assertIn('**Fully GPU-accelerated desktop on** the iPad 5 and iPhone 6s Plus.', block)
         self.assertNotIn('mini 3', block)
 
+    def test_the_range_leaves_out_other_makers_chips(self):
+        table = TABLE.replace('| A13 | T8030 |', '| A12X / A12Z | T8027 |\n| A13 | T8030 |\n| MT8127 | MT8127 |')
+        self.assertEqual(supported.chip_range(table), ('A5', 'A13'))
+
     def test_check_fails_until_write(self):
         with tempfile.TemporaryDirectory() as tmp:
             table, readme = Path(tmp) / 'compatibility.md', Path(tmp) / 'README.md'

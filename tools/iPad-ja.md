@@ -6,33 +6,68 @@ Apple の[機種一覧](https://support.apple.com/ja-jp/108043)で背面のモ�
 
 [Apple の仕様](https://support.apple.com/ja-jp/111911)にある H.264 対応は Linux でのハードウェア再生を保証しません。Apple の[使用温度](https://support.apple.com/ja-jp/118431)は周囲の気温 0〜35 ℃です。内部センサーの警告値には使っていません。
 
-## Windows 操作画面
+## Windows から直接インストールする（おすすめ）
 
-GitHub CLI と OpenSSH を用意し、下記のログイン後に `tools/windows/Orchard.cmd` を開きます。実行が組織のポリシーで制限されている場合は管理者に確認してください。接続確認、Pi の準備、ビルド、転送、起動、インストールの結果が別の PowerShell 画面に表示されます。ビルドと転送を行う場合は最初から転送ボタンを選びます。起動時は Pi に USB 接続し、DFU から起動します。[完全に電源を切るたびに外部ホストが必要です](../docs/how-it-works.md)。
+Raspberry Pi も Mac も不要です。Windows 11（または WSL が最新の Windows 10）の PC に iPad を USB でつなぎ、PowerShell で次を実行します。
+
+```powershell
+irm https://raw.githubusercontent.com/physics11688/omarchy-a/main/tools/windows/install.ps1 | iex
+```
+
+次の順に進みます。導入済みのものは飛ばします。
+
+1. WSL2 を導入または更新します（管理者の確認が出ます）。再起動を求められたら、再起動後に同じコマンドをもう一度実行します。
+2. USB を WSL に渡す usbipd-win を winget で入れます。
+3. `Orchard` という名前の専用 WSL 環境を作ります。ほかの WSL 環境には触れません。
+4. 公式の Orchard を入れ、iPad の USB を WSL と共有します（許可の確認が一度出ます）。
+5. INSTALL と入力すると、公式の対話式インストーラーが始まります。機種、容量、消去の確認はその画面で行います。
+
+ツールは `%LOCALAPPDATA%\OmarchyA` に残ります。以後は、そこにある `Orchard.cmd` を開けば、状態の確認、インストール、端末の起動ができます。[完全に電源を切るたびに PC からの起動が必要です](../docs/how-it-works.md)。
+
+この経路は、実際の PC と iPad の組み合わせではまだ確認されていません。DFU からの起動は USB のタイミングに敏感なので、失敗したら別の USB ポート（できれば本体直結の USB-A）で試してください。それでも進まない場合は、下の Raspberry Pi 経由が使えます。
+
+| 表示・症状 | 対処 |
+| --- | --- |
+| WSL 環境を作れませんでした | Windows を再起動し、BIOS/UEFI の仮想化を有効にする |
+| 端末が見つからない | 「状態を確認」を押す。iPad のロックを解除して「信頼」を選ぶ。iTunes や Apple デバイスは閉じる |
+| 途中で反応しなくなった | セキュリティソフトが usbipd（TCP 3240）を止めていないか確認する |
+
+usbipd-win は、同じ LAN から接続できるファイアウォール規則を追加します。使い終わったら、次のコマンドで元に戻せます。1行目は専用環境とその中のデータを消します。
+
+```powershell
+wsl --unregister Orchard
+winget uninstall dorssel.usbipd-win
+```
 
 ## 端末の状態と更新
 
 - 端末のターミナルで `omarchy-tablet-health` を実行すると、空きメモリ、圧縮スワップ、空き容量、温度、電池、接続中の無線リンク、対応する動画ドライバーが確認できます。取得できない計測項目は省略または unknown です。
-- ログイン中は起動時と5分ごとに確認します。利用可能メモリ10%未満、空き容量1 GiB未満、カーネル報告の温度制御しきい値到達が通知対象です。メモリと容量の値は本プロジェクトの目安です。アプリの強制終了や自動削除はしません。放電中の残量10%以下の警告は別に動作します。
-- `omarchy-tablet-health --resume` を起動し、手動でスリープして数秒後に復帰します。Wi-Fi リンクの復帰を最長30秒確認します。インターネット疎通とタッチ反応は別途確認してください。
+- ログイン中は起動時と5分ごとに確認します。利用可能メモリ10%未満、空き容量1 GiB未満、カーネル報告の温度制御しきい値到達が通知対象です。一度通知した項目は、はっきり回復するまで再通知しません。表示はデスクトップの言語設定（日本語・英語）に従います。メモリと容量の値は本プロジェクトの目安です。アプリの強制終了や自動削除はしません。放電中の残量10%以下の警告は別に動作します。
+- `omarchy-tablet-health --resume` を起動し、手動でスリープして10秒ほど後に復帰します。Wi-Fi リンクの復帰を最長30秒確認します。インターネット疎通とタッチ反応は別途確認してください。
 - 手動ビルドの `recovery` フォルダーを Windows に保管してください。通常更新で独自修正が置き換わる可能性があります。自分の信頼するビルドから保存したフォルダーと `tools/restore-desktop.py` を端末に移して `python3 restore-desktop.py ./recovery` で整合性を確認します。照合は破損検出用で、配布元の真正性は証明しません。復元する場合のみ末尾に `--restore` を追加し、対象を確認して RESTORE を入力します。依存関係や署名の警告は無視しないでください。対象は omarchy-a パッケージだけです。カーネル、移行済み設定、個人データは戻りません。
 
 ## Windows から修正版をビルドする
 
-新規ビルドでは GitHub 上の `main` の最新版を使用します。PC 内だけの変更は含まれません。ビルドだけなら Pi は不要です。Windows の PowerShell でこのブランチの `tools/windows` を開き、GitHub CLI でログインします。フォークの Actions が無効なら GitHub の Actions タブから有効にしてください。実行にはワークフローの起動権限が必要です。
+新規ビルドでは GitHub 上の `main` の最新版を使用します。PC 内だけの変更は含まれません。ビルドだけなら Pi は不要です。Windows の PowerShell で `tools/windows` を開き、GitHub CLI でログインします。スクリプトの実行が止められる場合は、`Orchard.cmd` の画面から操作してください。フォークの Actions が無効なら GitHub の Actions タブから有効にしてください。実行にはワークフローの起動権限が必要です。
 
 ```powershell
 gh auth login
 .\Build-Orchard.ps1
 ```
 
-GitHub Actions の ARM64 ランナーがビルドします。完了後、現在のフォルダーに `orchard-arm64-実行ID` ができます。スクリプトは公開や端末の書き込みを行いません。実行中に PowerShell を閉じた場合は `.\Build-Orchard.ps1 -RunId 123456789` の数字を表示済みの実行 ID に置き換えて再開します。保存期間は2日です。同名フォルダーがあれば上書きしません。
+GitHub Actions の ARM64 ランナーがビルドします。完了後、現在のフォルダーに `orchard-arm64-実行ID` ができます。スクリプトは公開や端末の書き込みを行いません。実行中に PowerShell を閉じた場合は `.\Build-Orchard.ps1 -RunId 123456789` の数字を表示済みの実行 ID に置き換えて再開します。保存期間は、本体が2日、復旧用パッケージが7日です。同名フォルダーがあれば上書きしません。
+
+できたビルドは、この PC から直接インストールできます。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-Orchard.ps1 -Manifest .\orchard-arm64-実行ID\release.toml
+```
 
 Pi への転送も行う場合は、最初から `.\Build-Orchard.ps1 -Target pi@raspberrypi.local` を使います。転送先は Pi のホーム配下に新規作成されます。表示された Install コマンドは、次の接続確認とバックアップを済ませてから実行します。
 
 ## Windows から Raspberry Pi 経由で起動する
 
-Windows の OpenSSH クライアントから、64ビット Linux の Pi 4B に SSH 接続します。iPad はデータ転送対応の USB-A → Lightning ケーブルで Pi につなぎます。Windows に直接つないだ端末には書き込めません。Pi には curl とインターネット接続、SSH ログインが必要です。初回は接続先のホスト鍵を確認してください。
+Windows の OpenSSH クライアントから、64ビット Linux の Pi 4B に SSH 接続します。iPad はデータ転送対応の USB-A → Lightning ケーブルで Pi につなぎます。Pi には curl とインターネット接続、SSH ログインが必要です。初回は接続先のホスト鍵を確認してください。
 
 このブランチの tools/windows に移動し、Pi のユーザー名とホスト名を置き換えます。
 

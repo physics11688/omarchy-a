@@ -4,7 +4,7 @@ The full [Omarchy](https://omarchy.org/) desktop for Apple A-series iPads, iPhon
 
 <!-- supported:start -->
 
-**For the whole Apple A-series platform, A5 to MT8127.** Installs confirmed on A5, A6, A7, A8, A8X, A9, A9X, A10, A10X, A11, A12, MSM8974 Pro and MT8127.
+**For the whole Apple A-series platform, A5 to A13.** Installs confirmed on A5, A6, A7, A8, A8X, A9, A9X, A10, A10X, A11, A12, MSM8974 Pro and MT8127.
 
 **Installed and running on** the iPad mini 1, iPhone 4s, iPhone 5, iPad Air, iPad mini 2, iPad mini 3, iPhone 5s, iPad mini 4, iPhone 6, iPhone 6 Plus, iPod touch 6, iPad Air 2, iPad 5, iPhone 6s, iPhone 6s Plus, iPhone SE, iPad Pro 12.9-inch, iPad Pro 9.7-inch, iPad 6, iPad 7, iPhone 7, iPhone 7 Plus, Apple TV 4K (1st generation), iPad Pro (10.5-inch), iPad Pro 2 (12.9-inch), iPhone 8, iPhone 8 Plus, iPhone X, iPad 8, iPad mini 5, iPhone XR, iPhone XS, iPhone XS Max, Galaxy S5 (SM-G900F) and Fire TV Stick (2nd generation).
 
@@ -30,6 +30,18 @@ curl -fsSL https://github.com/OrchardLinux/omarchy-a/releases/latest/download/in
 **Orchard** opens with Omarchy A chosen and guides you through the rest. Apple's USB-C to Lightning cable isn't supported; use any other USB-C to Lightning cable or a USB-A to Lightning cable. It works with these [devices](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md).
 
 For the terminal instead, add `-s -- --cli` to the command.
+
+### Windows
+
+On Windows 11 (or Windows 10 with a current WSL), connect the device to the PC and run this in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/physics11688/omarchy-a/main/tools/windows/install.ps1 | iex
+```
+
+It sets up WSL2, [usbipd-win](https://github.com/dorssel/usbipd-win) and an environment of its own named `Orchard`, asking Windows for permission, then runs the same installer there. If Windows wants a restart, restart and run it again. Start the device later with **Orchard.cmd** in `%LOCALAPPDATA%\OmarchyA`. This route has not been confirmed on a real PC and device yet. Details, in Japanese: [tools/iPad-ja.md](tools/iPad-ja.md).
+
+Both commands install the official Omarchy A. This fork's changes come only with a build of your own ([tools/iPad-ja.md](tools/iPad-ja.md)).
 
 Update from the device with **Update > Omarchy** in the menu. Every tablet is on the edge channel, which brings every merged change as it lands, with orchard's dev kernel; it moves there by itself with its next update. To get releases only, choose **Update > Channel > Stable**, or run `omarchy-channel-set stable` in a terminal on the device; the tablet then stays there, and **Update > Channel > Edge** (`omarchy-channel-set edge`) goes back. The Linux storage is not encrypted. For problems, see [Troubleshooting](docs/troubleshooting.md).
 

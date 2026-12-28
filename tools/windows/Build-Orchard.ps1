@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1,9223372036854775807)][long]$RunId,
-    [ValidatePattern('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$')]
+    [ValidatePattern('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*\z')]
     [string]$Target,
     [switch]$Recovery
 )
@@ -58,6 +58,7 @@ if ($Recovery -or !$resuming -or ($artifacts.artifacts.name -contains 'omarchy-r
 }
 Move-Item -LiteralPath $stage -Destination $outDir
 Write-Host "Downloaded: $outDir"
+Write-Host "Install from this PC: .\Install-Orchard.ps1 -Manifest `"$(Join-Path $outDir 'release.toml')`""
 if ($Target) {
     $remote = & ssh $Target 'mktemp -d ~/orchard-arm64.XXXXXXXX'
     if ($LASTEXITCODE -ne 0 -or $remote -is [array] -or $remote -notmatch '^/[a-zA-Z0-9_./-]+/orchard-arm64\.[a-zA-Z0-9]+$') { throw 'Could not create a private Pi staging directory.' }

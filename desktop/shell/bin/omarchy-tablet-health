@@ -1,133 +1,163 @@
-#!/usr/bin/python3
-"""Read Linux counters. Never change power policy or terminate an application."""
-import argparse
-import os
-from pathlib import Path
-import shutil
-import subprocess
+#!/bin/bash
 
+# omarchy:summary=Report memory, storage, temperature and Wi-Fi health, or time the wake from sleep
+# omarchy:args=[--notify | --resume]
 
-def read(path):
-    try:
-        return path.read_text().strip()
-    except OSError:
-        return ''
+# Reads Linux counters only: never changes a power policy or ends an app. The
+# shell runs --notify every five minutes, so this starts as few programs as it
+# can. OMARCHY_HEALTH_ROOT stands in for / in the tests.
+set -uo pipefail
+export LC_ALL=C.UTF-8
+shopt -s nullglob
+root=${OMARCHY_HEALTH_ROOT:-}
+language=
+read -r language 2>/dev/null < "${OMARCHY_LANGUAGE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language}" || true
 
+# say ENGLISH JAPANESE: the one in the desktop's language.
+say() { if [[ $language == ja* ]]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
+value() { local v=; read -r v 2>/dev/null < "$1" || [[ -n $v ]] || return 1; printf '%s' "$v"; }
+number() { local v; v=$(value "$1") && [[ $v =~ ^-?[0-9]+$ ]] && printf '%s' "$v"; }
 
-def number(path):
-    try:
-        return int(read(path))
-    except ValueError:
-        return None
+report=() keys=() messages=()
+warn() { keys+=("$1"); messages+=("$(say "$2" "$3")"); }
 
+wifi_up() {
+  local net
+  for net in "$root"/sys/class/net/*; do
+    [[ -e $net/wireless || -e $net/phy80211 ]] || continue
+    [[ $(value "$net/operstate") == up ]] && printf '%s\n' "${net##*/}"
+  done
+  return 0
+}
 
-def check(root=Path('/'), usage=shutil.disk_usage):
-    report, warnings = [], {}
-    mem = {}
-    for line in read(root / 'proc/meminfo').splitlines():
-        fields = line.split()
-        if len(fields) >= 2 and fields[1].isdigit():
-            mem[fields[0].rstrip(':')] = int(fields[1])
-    for name in ('MemAvailable', 'SwapFree', 'SwapTotal'):
-        if name in mem:
-            report.append(f'{name}: {mem[name] // 1024} MiB')
-    if mem.get('MemTotal') and mem.get('MemAvailable', mem['MemTotal']) < mem['MemTotal'] // 10:
-        warnings['memory'] = '空きメモリが少なくなっています。使っていないタブを閉じてください。'
-    report.append('zram: ' + (read(root / 'sys/block/zram0/comp_algorithm') or 'unknown'))
-    for target in ('/', '/home', '/var/lib/flatpak'):
-        path = root / target.lstrip('/')
-        try:
-            free = usage(path).free // 1048576
-        except OSError:
-            continue
-        report.append(f'{target} free: {free} MiB')
-        if free < 1024:
-            warnings.setdefault('disk', f'{target} の空き容量が1 GiB未満です。アプリ追加前に容量を確認してください。')
-    for zone in sorted((root / 'sys/class/thermal').glob('thermal_zone*')):
-        temp = number(zone / 'temp')
-        if temp is None:
-            continue
-        label = read(zone / 'type') or zone.name
-        report.append(f'{label}: {temp / 1000:.1f} °C')
-        for trip in zone.glob('trip_point_*_type'):
-            if read(trip) not in ('passive', 'hot', 'critical'):
-                continue
-            threshold = number(zone / trip.name.replace('_type', '_temp'))
-            if threshold and 0 < threshold <= temp:
-                warnings['thermal'] = '内部温度がカーネルの制御温度に達しました。重い処理を休止してください。'
-    for supply in (root / 'sys/class/power_supply').glob('*'):
-        if read(supply / 'type') == 'Battery' and read(supply / 'present') != '0':
-            report.append(f"Battery: {read(supply / 'capacity') or '?'}% {read(supply / 'status')}")
-    for name in sorted(wifi_up(root)):
-        report.append(f'Wi-Fi {name}: up')
-    for video in sorted((root / 'sys/class/video4linux').glob('video*')):
-        try:
-            driver = (video / 'device/driver').resolve(strict=True).name
-        except (OSError, RuntimeError):
-            continue
-        if driver in ('apple-vxd', 'apple-avd', 'avd'):
-            report.append(f'{video.name}: {driver} (driver only)')
-    for name in ('success', 'fail'):
-        count = number(root / 'sys/power/suspend_stats' / name)
-        if count is not None:
-            report.append(f'Suspend {name}: {count}')
-    for name in ('LIBVA_DRIVER_NAME', 'OMARCHY_HW_VP9'):
-        report.append(name + '=' + os.getenv(name, 'unset'))
-    return report, warnings
+# A warning that was given stays until its value has clearly recovered, so that
+# one on the edge of its limit does not notify again and again.
+state= previous=" "
+if [[ ${1:-} == --notify ]]; then
+  state=${XDG_RUNTIME_DIR:?}/omarchy-tablet-alerts
+  previous=" $(value "$state") "
+fi
+warned() { [[ $previous == *" $1 "* ]]; }
 
+check() {
+  local name amount total=0 available=-1 percent=10 limit=1024 target free line seen=" "
+  while read -r name amount _; do
+    case $name in
+      MemTotal:) total=$amount ;;
+      MemAvailable:) available=$amount; report+=("MemAvailable: $((amount / 1024)) MiB") ;;
+      SwapTotal: | SwapFree:) report+=("${name%:}: $((amount / 1024)) MiB") ;;
+    esac
+  done 2>/dev/null < "$root/proc/meminfo"
+  warned memory && percent=15
+  if (( total > 0 && available >= 0 && available * 100 < total * percent )); then
+    warn memory 'Memory is running low. Close tabs and apps you are not using.' \
+      '空きメモリが少なくなっています。使っていないタブやアプリを閉じてください。'
+  fi
+  report+=("zram: $(value "$root/sys/block/zram0/comp_algorithm" || echo unknown)")
 
-def wifi_up(root):
-    return {net.name for net in (root / 'sys/class/net').glob('*')
-            if ((net / 'wireless').exists() or (net / 'phy80211').exists())
-            and read(net / 'operstate') == 'up'}
+  warned disk && limit=1536
+  for target in / /home /var/lib/flatpak; do
+    [[ -d $root$target ]] || continue
+    # One line per file system: / and /home are usually the same one.
+    line=$(df -Pk "$root$target" 2>/dev/null | awk 'NR == 2 { print $1 ":" $6, int($4 / 1024) }')
+    [[ -n $line && $seen != *" ${line% *} "* ]] || continue
+    seen+="${line% *} "
+    free=${line##* }
+    report+=("$target free: $free MiB")
+    if (( free < limit )) && [[ " ${keys[*]-} " != *" disk "* ]]; then
+      warn disk "Less than 1 GiB is free on $target. Make room before adding apps." \
+        "$target の空き容量が残りわずかです（目安 1 GiB）。アプリを追加する前に空きを作ってください。"
+    fi
+  done
 
+  local zone temp trip threshold hot='' margin=0
+  warned thermal && margin=3000
+  for zone in "$root"/sys/class/thermal/thermal_zone*; do
+    temp=$(number "$zone/temp") || continue
+    line=$temp
+    (( temp < 0 )) && line=$((-temp))
+    printf -v line '%s%d.%d' "$( (( temp < 0 )) && echo - )" $((line / 1000)) $((line % 1000 / 100))
+    report+=("$(value "$zone/type" || echo "${zone##*/}"): $line °C")
+    for trip in "$zone"/trip_point_*_type; do
+      case $(value "$trip") in passive | hot | critical) ;; *) continue ;; esac
+      threshold=$(number "${trip%_type}_temp") || continue
+      (( threshold > 0 && temp >= threshold - margin )) && hot=1
+    done
+  done
+  if [[ -n $hot ]]; then
+    warn thermal 'The tablet is hot and the kernel is slowing it down. Pause heavy work.' \
+      '内部温度がカーネルの制御温度に達しました。重い処理を休止してください。'
+  fi
 
-def resume_check(root=Path('/')):
-    import time
-    # CLOCK_BOOTTIME includes sleep while CLOCK_MONOTONIC does not.
-    def sleep_clock():
-        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+  local supply video driver
+  for supply in "$root"/sys/class/power_supply/*; do
+    [[ $(value "$supply/type") == Battery && $(value "$supply/present") != 0 ]] || continue
+    report+=("Battery: $(value "$supply/capacity" || echo '?')% $(value "$supply/status")")
+  done
+  while read -r name; do report+=("Wi-Fi $name: up"); done < <(wifi_up)
+  for video in "$root"/sys/class/video4linux/video*; do
+    driver=$(readlink -e "$video/device/driver") || continue
+    case ${driver##*/} in
+      apple-vxd | apple-avd | avd) report+=("${video##*/}: ${driver##*/} (driver only)") ;;
+    esac
+  done
+  for name in success fail; do
+    amount=$(number "$root/sys/power/suspend_stats/$name") && report+=("Suspend $name: $amount")
+  done
+  report+=("LIBVA_DRIVER_NAME=${LIBVA_DRIVER_NAME-unset}" "OMARCHY_HW_VP9=${OMARCHY_HW_VP9-unset}")
+}
 
-    before = wifi_up(root)
-    baseline = sleep_clock()
-    deadline = time.monotonic() + 180
-    print('3分以内に手動でスリープし、数秒後に復帰してください。', flush=True)
-    while sleep_clock() - baseline < 1:
-        if time.monotonic() >= deadline:
-            raise SystemExit('スリープ未検出')
-        time.sleep(0.5)
-    start = time.monotonic()
-    if not before:
-        print('スリープ前に Wi-Fi リンクなし。再接続は未評価。')
-        return
-    while not wifi_up(root):
-        if time.monotonic() - start >= 30:
-            raise SystemExit('復帰後30秒以内に Wi-Fi リンクを確認できませんでした。')
-        time.sleep(0.5)
-    print(f'復帰検出後の Wi-Fi リンク確認: {time.monotonic() - start:.1f} 秒')
+# Sleep is what the wall clock counts and the shell's own sleeps do not: a
+# half-second pause that took much longer means the tablet slept.
+resume_check() {
+  local before waited started now last
+  before=$(wifi_up)
+  say 'Put the tablet to sleep within 3 minutes and wake it after about 10 seconds.' \
+    '3分以内に手動でスリープし、10秒ほど後に復帰してください。'
+  last=$EPOCHSECONDS
+  for ((waited = 0; ; waited++)); do
+    if (( waited >= 360 )); then
+      say 'No sleep was seen.' 'スリープを検出できませんでした。' >&2
+      return 1
+    fi
+    sleep 0.5
+    now=$EPOCHSECONDS
+    (( now - last >= 4 )) && break
+    last=$now
+  done
+  if [[ -z $before ]]; then
+    say 'Wi-Fi was not connected before the sleep: reconnecting was not measured.' \
+      'スリープ前に Wi-Fi がつながっていなかったため、再接続は測っていません。'
+    return 0
+  fi
+  started=${EPOCHREALTIME/./}
+  while [[ -z $(wifi_up) ]]; do
+    if (( ${EPOCHREALTIME/./} - started >= 30000000 )); then
+      say 'Wi-Fi did not come back within 30 seconds.' '復帰後30秒以内に Wi-Fi がつながりませんでした。' >&2
+      return 1
+    fi
+    sleep 0.2
+  done
+  now=$(( (${EPOCHREALTIME/./} - started) / 100000 ))
+  say "Wi-Fi was back after $((now / 10)).$((now % 10)) s" "復帰から Wi-Fi 接続まで: $((now / 10)).$((now % 10)) 秒"
+}
 
-
-def main():
-    parser = argparse.ArgumentParser()
-    modes = parser.add_mutually_exclusive_group()
-    modes.add_argument('--notify', action='store_true')
-    modes.add_argument('--resume', action='store_true')
-    args = parser.parse_args()
-    if args.resume:
-        resume_check()
-    report, warnings = check()
-    if not args.notify:
-        print(*report, *warnings.values(), sep='\n')
-        return
-    state = Path(os.environ['XDG_RUNTIME_DIR']) / 'omarchy-tablet-alerts'
-    previous = read(state).split()
-    new = [msg for key, msg in warnings.items() if key not in previous]
-    if new:
-        subprocess.run(['omarchy-notification-send', '-u', 'normal', 'Omarchy A', '\n'.join(new)],
-                       check=True, timeout=10)
-    if set(previous) != set(warnings):
-        state.write_text(' '.join(warnings))
-
-
-if __name__ == '__main__':
-    main()
+case ${1:-} in
+  --resume) resume_check; exit ;;
+  --notify | '') ;;
+  *) echo 'Usage: omarchy-tablet-health [--notify | --resume]' >&2; exit 2 ;;
+esac
+check
+if [[ ${1:-} != --notify ]]; then
+  printf '%s\n' "${report[@]}" ${messages[@]+"${messages[@]}"}
+  exit 0
+fi
+new=
+for i in "${!keys[@]}"; do
+  warned "${keys[i]}" || new+=${new:+$'\n'}${messages[i]}
+done
+if [[ -n $new ]]; then
+  timeout 10 omarchy-notification-send -u normal 'Omarchy A' "$new" || exit 1
+fi
+current=" ${keys[*]-} "
+[[ $previous == "$current" ]] || printf '%s\n' "${keys[*]-}" > "$state"
