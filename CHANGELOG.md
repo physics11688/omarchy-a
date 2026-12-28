@@ -14,6 +14,10 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- ARM64 images built from this fork include GNOME Software with Flathub.
+  Install, Remove and Update open the corresponding App Store views. The
+  launcher reads exported Flatpak shortcuts and icons in the tablet session.
+
 - The on-screen keyboard checks for readiness sooner on cold starts and
   queues early show and hide requests while the input process initializes.
 

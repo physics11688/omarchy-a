@@ -73,3 +73,36 @@ Qt のコールバック検証は PySide6-Essentials を用意して python3 too
 ## ソフトキーボードの起動時間を測る
 
 Linux 上で python3 tools/bench-keyboard.py を実行します。既存バイナリとの比較は --binary にそのパスを指定します。各試行では一時ディレクトリの模擬キーボードを使い、新規プロセスの表示要求から状態ファイルの応答までを測ります。文字入力中の遅延や実画面の描画時間は含みません。
+
+## アプリストア
+
+このブランチからビルドした ARM64 版には GNOME Software、Flatpak、GTK ポータルを含めます。公式イメージや過去のビルドに、このブランチの変更が自動で入ることはありません。
+
+| メニュー | 用途 |
+| --- | --- |
+| Install → App Store | アプリを検索し、詳細・権限・サイズを確認してインストール |
+| Remove → App Store | インストール済みのアプリを選択して削除 |
+| Update → App Store | アプリとランタイムを更新 |
+| Install → Package | 既存の Arch Linux ARM パッケージを検索 |
+| Update → Omarchy | OS とデスクトップを更新 |
+
+初回のアプリ一覧取得にはネット接続が必要です。ARM64 向けに公開されたアプリが対象です。初回は共通ランタイムの分も容量を使います。空き容量はターミナルで df -h / から確認できます。
+
+ホーム画面で Flatpak アプリの削除を選ぶと、ストアの詳細画面を開きます。削除は詳細画面で確定します。同じアプリをシステム用とユーザー用の両方に入れた場合は、削除するインストール先を確認してください。
+
+### 一覧が空の場合
+
+ターミナルで次を実行し、flathub と URL があるか確認します。
+
+```bash
+flatpak remotes --show-details
+flatpak --default-arch
+```
+
+Flathub の設定ファイルは公式の https://dl.flathub.org/repo/flathub.flatpakrepo を同梱しています。既存の設定や過去に削除したリポジトリは自動で上書きしません。flathub が未登録で、個人用に追加したい場合のみ次を実行します。
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+```
+
+接続エラーが出る場合は端末の日時とネットワークを確認します。インストール済みのアイコンが出ない場合は、一度デスクトップからログアウトして入り直してください。

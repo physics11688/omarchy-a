@@ -75,6 +75,26 @@ desktop_name="${desktop_file##*/}"
 desktop_name="${desktop_name%.desktop}"
 exec_line="$(sed -n 's/^Exec=//p' "$desktop_file" | head -1)"
 
+# An exported shortcut can have a different name from its Flatpak ID.
+# Prefer its actual application and installation. Keep the final confirmation
+# in Software (or flatpak itself if the GUI is absent).
+case "$desktop_file" in
+  "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share/applications/"*) scope=--user ;;
+  /var/lib/flatpak/exports/share/applications/*) scope=--system ;;
+  *) scope= ;;
+esac
+if [[ -n $scope ]] && command -v flatpak >/dev/null; then
+  app=$(sed -n 's/^X-Flatpak=//p' "$desktop_file" | head -1)
+  app=${app:-$desktop_name}
+  if [[ $app =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]+$ ]] && flatpak info "$scope" "$app" >/dev/null 2>&1; then
+    if command -v gnome-software >/dev/null; then
+      exec gnome-software --details="$app"
+    fi
+    uninstall_in_terminal "flatpak uninstall $scope $app"
+    exit 0
+  fi
+fi
+
 if [[ $exec_line =~ omarchy-launch-webapp|omarchy-webapp-handler ]]; then
   OMARCHY_REMOVE_NOTIFY=false omarchy-webapp-remove "$desktop_name"
   exit 0

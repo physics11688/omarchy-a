@@ -81,9 +81,12 @@ scan_dir() {
   local dir=$1
   local file id
 
-  [[ -d $dir ]] || return
+  [[ -d $dir ]] || return 0
 
   while IFS= read -r -d '' file; do
+    # Flatpak exports desktop files as symlinks. Ignore dangling links
+    # and non-regular targets without traversing linked directories.
+    [[ -f $file ]] || continue
     id=${file#"$dir"/}
     id=${id%.desktop}
     id=${id//\//-}
@@ -97,10 +100,10 @@ scan_dir() {
     if [[ -n $dock_click ]]; then
       printf 'dock-click\t%s\t%s\n' "$dock_click" "$id"
     fi
-  done < <(find "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
+  done < <(find "$dir" \( -type f -o -type l \) -name '*.desktop' -print0 2>/dev/null | sort -z)
 }
 
-scan_dir "$HOME/.local/share/applications"
+scan_dir "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
 IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for data_dir in "${data_dirs[@]}"; do

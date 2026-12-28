@@ -283,6 +283,18 @@ fi
 # once each, before anything reads them; a plain `pacman -Syu` gets them here.
 # An update still running is left to finish: they run at the next login then.
 OMARCHY_MIGRATE_LOCK_WAIT=0 timeout 120 omarchy-migrate 2>&1 | logger -t omarchy-migrate || true
+# greetd starts this session without /etc/profile.d/flatpak.sh. Include
+# exported launchers and icons before starting the shell and user services.
+if command -v flatpak >/dev/null; then
+  XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+  for exports in /var/lib/flatpak/exports/share "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share"; do
+    if [[ :$XDG_DATA_DIRS: != *":$exports:"* ]]; then
+      XDG_DATA_DIRS=$exports:$XDG_DATA_DIRS
+    fi
+  done
+  export XDG_DATA_DIRS
+  systemctl --user import-environment XDG_DATA_DIRS
+fi
 # Services such as PipeWire and WirePlumber use the same user manager/bus as
 # Quickshell. Do not spawn a separate dbus-run-session instance.
 systemctl --user import-environment DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP QT_QUICK_FRAME_SYNCHRONOUS_HOVER_INTERVAL MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_ OMARCHY_PATH PATH

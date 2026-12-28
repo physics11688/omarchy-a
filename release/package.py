@@ -152,6 +152,9 @@ def local_recipe(text, pkgver, digest):
         lines.append(line)
     if replaced != {'pkgver=': 1, '_commit=': 1, 'source=(': 1, 'sha256sums=(': 1}:
         raise ValueError('The recipe has no single pkgver, _commit, source and sha256sums to build this checkout with')
+    # Local ARM64 images include a touch-friendly Flatpak frontend. Keep
+    # the upstream ARMv7 package set intact. Append after the recipe's arrays.
+    lines.append('depends_aarch64+=(gnome-software flatpak xdg-desktop-portal-gtk)')
     return '\n'.join(lines) + '\n'
 
 
