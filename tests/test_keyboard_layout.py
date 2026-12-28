@@ -21,12 +21,12 @@ class LayoutPatch(unittest.TestCase):
             root = Path(temporary)
             shutil.copytree(SOURCE, root / 'patched')
             subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-d', str(root / 'patched'), '-p1'],
-                           stdin=(KEYBOARD / 'wvkbd-0.20.patch').open(), check=True)
+                           input=(KEYBOARD / 'wvkbd-0.20.patch').read_bytes(), check=True)
             shutil.copytree(root / 'patched', root / 'generated')
             shutil.copytree(root / 'patched', root / 'applied')
             subprocess.run([sys.executable, str(KEYBOARD / 'friendly-layout.py'), str(root / 'generated')], check=True)
             subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-d', str(root / 'applied'), '-p1'],
-                           stdin=(KEYBOARD / 'wvkbd-0.20-layout.patch').open(), check=True)
+                           input=(KEYBOARD / 'wvkbd-0.20-layout.patch').read_bytes(), check=True)
             self.assertEqual(subprocess.run(['diff', '-r', str(root / 'generated'), str(root / 'applied')]).returncode, 0)
 
     def test_the_latin_keymap_types_the_us_symbols_the_keys_show(self):
@@ -36,7 +36,7 @@ class LayoutPatch(unittest.TestCase):
             tree = Path(temporary) / 'tree'
             shutil.copytree(SOURCE, tree)
             subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-d', str(tree), '-p1'],
-                           stdin=(KEYBOARD / 'wvkbd-0.20.patch').open(), check=True)
+                           input=(KEYBOARD / 'wvkbd-0.20.patch').read_bytes(), check=True)
             subprocess.run([sys.executable, str(KEYBOARD / 'friendly-layout.py'), str(tree)], check=True)
             text = (tree / 'keymap.mobintl.h').read_text()
             first = text.index('"xkb_keymap {')
