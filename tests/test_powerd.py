@@ -222,6 +222,19 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(machine.handle('settle'), ['suspend'])
         self.assertEqual(machine.state, SUSPENDING)
 
+    def test_repeated_home_wake_and_idle_grace(self):
+        machine = Machine()
+        for cycle in range(500):
+            run(machine, 'power', 'lock-ok', 'settle', 'sleep-signal')
+            self.assertEqual(machine.state, SUSPENDING, cycle)
+            self.assertIn('light', machine.handle('home'), cycle)
+            machine.handle('sleep-ended')
+            self.assertFalse(machine.inflight or machine.locking or machine.wake_due, cycle)
+            self.assertEqual(machine.state, ON, cycle)
+            self.assertIn('arm-grace', machine.handle('idle'), cycle)
+            self.assertIn('light', machine.handle('wake'), cycle)
+            self.assertEqual(machine.state, ON, cycle)
+
     def test_the_first_press_wakes(self):
         machine = asleep()
         self.assertEqual(machine.handle('power'), ['cancel-suspend', 'light', 'woke'])

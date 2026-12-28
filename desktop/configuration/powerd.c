@@ -4167,9 +4167,16 @@ static int open_input(const struct daemon *d, const char *path)
 	return fd;
 }
 
+/* ioctl's request type differs between libc implementations. Keep that
+ * detail out of the callback used by the input mask tests. */
+static int set_input_mask(int fd, const struct input_mask *mask)
+{
+	return ioctl(fd, EVIOCSMASK, mask);
+}
+
 /* Evdev masks are per reader. Touch and pointer motion stay with the
  * compositor instead of filling our queue between the wake key's edges. */
-static void mask_key_input(int fd, int (*set_mask)(int, unsigned long, ...))
+static void mask_key_input(int fd, int (*set_mask)(int, const struct input_mask *))
 {
 	unsigned long keys[(KEY_CNT + BITS_PER_WORD - 1) / BITS_PER_WORD] = {0};
 	for (size_t i = 0; i < sizeof(watched_keys) / sizeof(watched_keys[0]); i++) {
@@ -4183,7 +4190,7 @@ static void mask_key_input(int fd, int (*set_mask)(int, unsigned long, ...))
 		{ .type = EV_REL },
 	};
 	for (size_t i = 0; i < sizeof(masks) / sizeof(masks[0]); i++) {
-		if (set_mask(fd, EVIOCSMASK, &masks[i]) < 0 && errno != ENOTTY)
+		if (set_mask(fd, &masks[i]) < 0 && errno != ENOTTY)
 			log_msg("cannot mask input events (type %u): %s", masks[i].type, strerror(errno));
 	}
 }
@@ -4427,7 +4434,7 @@ static void scan_keys(struct daemon *d)
 				log_msg("cannot read %s: %s", path, strerror(errno));
 			} else {
 				if (!d->fake_evdev_log)
-					mask_key_input(fd, ioctl);
+					mask_key_input(fd, set_input_mask);
 				char name_path[PATH_MAX], phys_path[PATH_MAX], name[256] = "", phys[256] = "";
 				snprintf(name_path, sizeof(name_path), "%s/%s/device/name", d->sys_input, de->d_name);
 				snprintf(phys_path, sizeof(phys_path), "%s/%s/device/phys", d->sys_input, de->d_name);
@@ -5374,14 +5381,10 @@ static void daemon_run(struct daemon *d)
  * Unit-test harness (--test)
  * -------------------------------------------------------------------------- */
 
-static int test_print_input_mask(int fd, unsigned long request, ...)
+static int test_print_input_mask(int fd, const struct input_mask *mask)
 {
-	if (request != EVIOCSMASK || fd != 42)
+	if (fd != 42)
 		return -1;
-	va_list args;
-	va_start(args, request);
-	const struct input_mask *mask = va_arg(args, struct input_mask *);
-	va_end(args);
 	printf(" %u:", mask->type);
 	const unsigned long *bits = (const unsigned long *)(uintptr_t)mask->codes_ptr;
 	for (size_t bit = 0; bit < mask->codes_size * 8; bit++) {
