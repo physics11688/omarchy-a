@@ -1,0 +1,34 @@
+#!/bin/bash
+# omarchy:summary=Select Mozc for an application without changing the PIN screen or session defaults
+# omarchy:examples=omarchy-japanese | omarchy-japanese kate
+set -euo pipefail
+if [[ -z ${WAYLAND_DISPLAY:-} || -z ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+  echo 'タブレットのデスクトップで実行してください。' >&2
+  exit 1
+fi
+for cmd in fcitx5 fcitx5-remote; do
+  command -v "$cmd" >/dev/null || { echo 'Fcitx 5 と Mozc が必要です。' >&2; exit 1; }
+done
+remote() { timeout -k 1s 2s fcitx5-remote "$@"; }
+ready() {
+  local state
+  state=$(remote 2>/dev/null) || return 1
+  [[ $state == 1 || $state == 2 ]]
+}
+if ! ready; then
+  timeout -k 1s 5s fcitx5 -d
+  for ((i=0; i<20; i++)); do
+    ready && break
+    sleep 0.1
+  done
+  ready || { echo 'Fcitx 5 が起動しませんでした。' >&2; exit 1; }
+fi
+if ! remote -s mozc || [[ $(remote -n) != mozc ]]; then
+  echo 'Fcitx 5 の設定で現在のグループに Mozc を追加してください。' >&2
+  exit 1
+fi
+if (( $# )); then
+  export GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
+  exec -- "$@"
+fi
+echo 'Mozc を選択しました。'
