@@ -44,6 +44,10 @@ for (const change of [() => video.handlers.seeking(), () => video.handlers.pause
   assert.match(info.textContent, /0 \/ 0/);
   advance(); assert.match(info.textContent, /3 \/ 60/);
 }
+for (let i = 0; i < 10; i++) advance();
+assert.match(info.textContent, /画質を一段/);
+video.currentTime = 8.8; advance();
+assert.match(info.textContent, /先読みが少ない/);
 bg = false; button.onclick(); assert.equal(hidden, false);
 bg = true; button.onclick(); assert.equal(hidden, true);
 script.runInContext(ctx);

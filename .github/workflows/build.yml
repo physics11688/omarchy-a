@@ -363,6 +363,17 @@ jobs:
             --busybox "$tools/busybox" --dropbear "$tools/dropbear" --dropbearkey "$tools/dropbearkey" \
             --output out/release
           python -m release.audit out/release/release.toml
+      # Keep the exact desktop package separate from the root image.
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.repository == 'physics11688/omarchy-a'
+        with:
+          name: omarchy-recovery-aarch64
+          path: |
+            out/package/package.json
+            out/package/*.pkg.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       # What release.publish takes from a release directory, nothing else.
       - uses: actions/upload-artifact@v4
         with:

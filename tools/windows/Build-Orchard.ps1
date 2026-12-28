@@ -2,7 +2,8 @@
 param(
     [ValidateRange(1,9223372036854775807)][long]$RunId,
     [ValidatePattern('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$')]
-    [string]$Target
+    [string]$Target,
+    [switch]$Recovery
 )
 $ErrorActionPreference = 'Stop'
 $repo = 'physics11688/omarchy-a'
@@ -40,6 +41,20 @@ Invoke-OrchardGitHub run download $RunId -R "github.com/$repo" -n omarchy-releas
 foreach ($file in 'index.toml','release.toml','root.blocks.zst','root.map.json','logo.bin','build-receipt.json','rootfs.json') {
     $item = Get-Item -LiteralPath (Join-Path $stage $file)
     if ($item.PSIsContainer -or !$item.Length) { throw "Invalid artifact file: $file" }
+}
+$artifacts = Invoke-OrchardGitHub api --hostname github.com "repos/$repo/actions/runs/$RunId/artifacts?per_page=100" | ConvertFrom-Json
+if ($Recovery -or !$resuming -or ($artifacts.artifacts.name -contains 'omarchy-recovery-aarch64')) {
+    $backup = Join-Path $stage 'recovery'
+    Invoke-OrchardGitHub run download $RunId -R "github.com/$repo" -n omarchy-recovery-aarch64 -D $backup
+    $meta = Get-Content -Raw -LiteralPath (Join-Path $backup 'package.json') | ConvertFrom-Json
+    if ($meta.name -cne 'omarchy-a' -or $meta.architecture -cne 'aarch64' -or
+        $meta.file -cnotmatch '^omarchy-a-[A-Za-z0-9._+-]+-aarch64\.pkg\.tar\.zst$') {
+        throw 'Unexpected recovery package.'
+    }
+    $package = Join-Path $backup $meta.file
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $package).Hash -ne $meta.sha256) {
+        throw 'Recovery package checksum mismatch.'
+    }
 }
 Move-Item -LiteralPath $stage -Destination $outDir
 Write-Host "Downloaded: $outDir"

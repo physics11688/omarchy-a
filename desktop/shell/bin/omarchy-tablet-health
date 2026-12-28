@@ -1,0 +1,133 @@
+#!/usr/bin/python3
+"""Read Linux counters. Never change power policy or terminate an application."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ''
+
+
+def number(path):
+    try:
+        return int(read(path))
+    except ValueError:
+        return None
+
+
+def check(root=Path('/'), usage=shutil.disk_usage):
+    report, warnings = [], {}
+    mem = {}
+    for line in read(root / 'proc/meminfo').splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[1].isdigit():
+            mem[fields[0].rstrip(':')] = int(fields[1])
+    for name in ('MemAvailable', 'SwapFree', 'SwapTotal'):
+        if name in mem:
+            report.append(f'{name}: {mem[name] // 1024} MiB')
+    if mem.get('MemTotal') and mem.get('MemAvailable', mem['MemTotal']) < mem['MemTotal'] // 10:
+        warnings['memory'] = '空きメモリが少なくなっています。使っていないタブを閉じてください。'
+    report.append('zram: ' + (read(root / 'sys/block/zram0/comp_algorithm') or 'unknown'))
+    for target in ('/', '/home', '/var/lib/flatpak'):
+        path = root / target.lstrip('/')
+        try:
+            free = usage(path).free // 1048576
+        except OSError:
+            continue
+        report.append(f'{target} free: {free} MiB')
+        if free < 1024:
+            warnings.setdefault('disk', f'{target} の空き容量が1 GiB未満です。アプリ追加前に容量を確認してください。')
+    for zone in sorted((root / 'sys/class/thermal').glob('thermal_zone*')):
+        temp = number(zone / 'temp')
+        if temp is None:
+            continue
+        label = read(zone / 'type') or zone.name
+        report.append(f'{label}: {temp / 1000:.1f} °C')
+        for trip in zone.glob('trip_point_*_type'):
+            if read(trip) not in ('passive', 'hot', 'critical'):
+                continue
+            threshold = number(zone / trip.name.replace('_type', '_temp'))
+            if threshold and 0 < threshold <= temp:
+                warnings['thermal'] = '内部温度がカーネルの制御温度に達しました。重い処理を休止してください。'
+    for supply in (root / 'sys/class/power_supply').glob('*'):
+        if read(supply / 'type') == 'Battery' and read(supply / 'present') != '0':
+            report.append(f"Battery: {read(supply / 'capacity') or '?'}% {read(supply / 'status')}")
+    for name in sorted(wifi_up(root)):
+        report.append(f'Wi-Fi {name}: up')
+    for video in sorted((root / 'sys/class/video4linux').glob('video*')):
+        try:
+            driver = (video / 'device/driver').resolve(strict=True).name
+        except (OSError, RuntimeError):
+            continue
+        if driver in ('apple-vxd', 'apple-avd', 'avd'):
+            report.append(f'{video.name}: {driver} (driver only)')
+    for name in ('success', 'fail'):
+        count = number(root / 'sys/power/suspend_stats' / name)
+        if count is not None:
+            report.append(f'Suspend {name}: {count}')
+    for name in ('LIBVA_DRIVER_NAME', 'OMARCHY_HW_VP9'):
+        report.append(name + '=' + os.getenv(name, 'unset'))
+    return report, warnings
+
+
+def wifi_up(root):
+    return {net.name for net in (root / 'sys/class/net').glob('*')
+            if ((net / 'wireless').exists() or (net / 'phy80211').exists())
+            and read(net / 'operstate') == 'up'}
+
+
+def resume_check(root=Path('/')):
+    import time
+    # CLOCK_BOOTTIME includes sleep while CLOCK_MONOTONIC does not.
+    def sleep_clock():
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+
+    before = wifi_up(root)
+    baseline = sleep_clock()
+    deadline = time.monotonic() + 180
+    print('3分以内に手動でスリープし、数秒後に復帰してください。', flush=True)
+    while sleep_clock() - baseline < 1:
+        if time.monotonic() >= deadline:
+            raise SystemExit('スリープ未検出')
+        time.sleep(0.5)
+    start = time.monotonic()
+    if not before:
+        print('スリープ前に Wi-Fi リンクなし。再接続は未評価。')
+        return
+    while not wifi_up(root):
+        if time.monotonic() - start >= 30:
+            raise SystemExit('復帰後30秒以内に Wi-Fi リンクを確認できませんでした。')
+        time.sleep(0.5)
+    print(f'復帰検出後の Wi-Fi リンク確認: {time.monotonic() - start:.1f} 秒')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--notify', action='store_true')
+    modes.add_argument('--resume', action='store_true')
+    args = parser.parse_args()
+    if args.resume:
+        resume_check()
+    report, warnings = check()
+    if not args.notify:
+        print(*report, *warnings.values(), sep='\n')
+        return
+    state = Path(os.environ['XDG_RUNTIME_DIR']) / 'omarchy-tablet-alerts'
+    previous = read(state).split()
+    new = [msg for key, msg in warnings.items() if key not in previous]
+    if new:
+        subprocess.run(['omarchy-notification-send', '-u', 'normal', 'Omarchy A', '\n'.join(new)],
+                       check=True, timeout=10)
+    if set(previous) != set(warnings):
+        state.write_text(' '.join(warnings))
+
+
+if __name__ == '__main__':
+    main()

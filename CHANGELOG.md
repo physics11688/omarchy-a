@@ -14,6 +14,13 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- The Windows launcher stages a manual ARM64 build with its matching
+  recovery package. A desktop update warns that it can replace fork changes.
+- Low battery alerts now use the shipped notifier. Tablet health reports
+  memory, disk and thermal pressure and can time Wi-Fi recovery after sleep.
+- The input check separates event queue delays from frame timing. Playback
+  checks flag a low buffer or sustained frame loss.
+
 - Windows builds now follow main. A manual preview on this fork does not
   publish a numbered release from the upstream changelog.
 - Touch stays on the built-in Unknown panel when HDMI is attached. An

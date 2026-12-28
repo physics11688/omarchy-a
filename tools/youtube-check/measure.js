@@ -54,11 +54,15 @@
     for (let i = 0; i < ranges.length; i++)
       if (ranges.start(i) <= video.currentTime && video.currentTime < ranges.end(i))
         buffer = ranges.end(i) - video.currentTime;
+    const hint = seconds < 10 ? "計測中" :
+      !total || dropped > total ? "フレーム統計を確認" :
+      buffer < 1 ? "先読みが少ないため回線を確認" :
+      dropped / total >= 0.02 ? "画質を一段下げて再計測" : "コマ落ち 2% 未満";
     const rate = seconds && total && dropped <= total ? ((total - dropped) / seconds).toFixed(1) : "–";
     const loss = total && dropped <= total ? (100 * dropped / total).toFixed(2) + "%" : "–";
     info.textContent = size + "　" + seconds.toFixed(0) + " 秒　" + video.playbackRate + "倍速\n" +
       "表示推定 " + rate + " fps　先読み " + buffer.toFixed(1) + " 秒\n" +
-      "コマ落ち " + dropped + " / " + total + "　" + loss;
+      "コマ落ち " + dropped + " / " + total + "　" + loss + "\n" + hint;
   }
   const toggle = button("背景を隠す", () => {
     if (effect.isConnected) effect.remove();

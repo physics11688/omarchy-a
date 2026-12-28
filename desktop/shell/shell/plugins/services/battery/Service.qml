@@ -95,8 +95,9 @@ Item {
   function sendLowBatteryWarning(level) {
     if (warningProcess.running) return
     warningProcess.command = [
-      "omarchy-battery-low",
-      String(level)
+      "omarchy-notification-send", "-u", "critical", "-t", "0",
+      "Battery " + Math.round(level) + "%",
+      "Connect power now. A cold start requires a USB host."
     ]
     warningProcess.running = true
   }
@@ -132,7 +133,25 @@ Item {
     }
   }
 
-  Process { id: warningProcess }
+  Process {
+    id: warningProcess
+    onExited: (code, status) => {
+      if (code !== 0) persisted.notifiedLowBattery = false
+    }
+  }
+
+  Process {
+    id: health
+    command: ["omarchy-tablet-health", "--notify"]
+  }
+
+  Timer {
+    interval: 300000
+    repeat: true
+    running: Startup.ready
+    triggeredOnStart: true
+    onTriggered: if (!health.running) health.running = true
+  }
 
   Process {
     id: powerProfileProcess
