@@ -1,5 +1,18 @@
 # iPad 第7世代の検証手順
 
+## Windows から修正版をビルドする
+
+ビルドだけなら Pi は不要です。Windows の PowerShell でこのブランチの `tools/windows` を開き、GitHub CLI でログインします。フォークの Actions が無効なら GitHub の Actions タブから有効にしてください。実行にはワークフローの起動権限が必要です。
+
+```powershell
+gh auth login
+.\Build-Orchard.ps1
+```
+
+GitHub Actions の ARM64 ランナーがビルドします。完了後、現在のフォルダーに `orchard-arm64-実行ID` ができます。スクリプトは公開や端末の書き込みを行いません。実行中に PowerShell を閉じた場合は `.\Build-Orchard.ps1 -RunId 123456789` の数字を表示済みの実行 ID に置き換えて再開します。保存期間は2日です。同名フォルダーがあれば上書きしません。
+
+Pi への転送も行う場合は、最初から `.\Build-Orchard.ps1 -Target pi@raspberrypi.local` を使います。転送先は Pi のホーム配下に新規作成されます。表示された Install コマンドは、次の接続確認とバックアップを済ませてから実行します。
+
 ## Windows から Raspberry Pi 経由で起動する
 
 Windows の OpenSSH クライアントから、64ビット Linux の Pi 4B に SSH 接続します。iPad はデータ転送対応の USB-A → Lightning ケーブルで Pi につなぎます。Windows に直接つないだ端末には書き込めません。Pi には curl とインターネット接続、SSH ログインが必要です。初回は接続先のホスト鍵を確認してください。
@@ -28,7 +41,7 @@ $Pi = 'pi@raspberrypi.local'
 上の既定の配布元は公式 omarchy-a です。このブランチの変更は含まれません。独自ビルドには Orchard のビルド環境が別途必要です。生成したリリース一式を相対配置ごと Pi に置いてから、実際のインデックスまたはマニフェストを指定します。下のパスは例です。空白のない英数字の絶対パスを使用します。
 
 ```powershell
-.\Start-Orchard.ps1 -Target $Pi -Action Install -PiManifest /home/pi/build/index.json
+.\Start-Orchard.ps1 -Target $Pi -Action Install -PiManifest /home/pi/build/release.toml
 ```
 
 インストール済みの端末を起動する場合は以下を使用します。

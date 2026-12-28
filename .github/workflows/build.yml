@@ -88,7 +88,15 @@ jobs:
         env:
           RELEASE: ${{ steps.release.outputs.release }}
         run: |
-          version=$(OMARCHY_A_VERSION=${RELEASE#v} python3 -m release.package --print-version)
+          package_version=${RELEASE#v}
+          # A manually dispatched fork preview may have no inherited version tags.
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch && $GITHUB_REPOSITORY == physics11688/omarchy-a && -z $package_version ]] &&
+             ! git describe --tags --match 'v[0-9]*' HEAD >/dev/null 2>&1; then
+            base=$(sed -nE 's/^## \[([0-9.]+)\] -.*/\1/p' CHANGELOG.md | head -1)
+            test -n "$base"
+            package_version="$base.r$(git rev-list --count HEAD).g${GITHUB_SHA:0:8}"
+          fi
+          version=$(OMARCHY_A_VERSION=$package_version python3 -m release.package --print-version)
           echo "omarchy-a $version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - id: resolve

@@ -1,0 +1,49 @@
+[CmdletBinding()]
+param(
+    [ValidateRange(1,9223372036854775807)][long]$RunId,
+    [ValidatePattern('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$')]
+    [string]$Target
+)
+$ErrorActionPreference = 'Stop'
+$repo = 'physics11688/omarchy-a'
+$branch = 'fix/shell-recovery'
+$gh = (Get-Command gh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+function Invoke-OrchardGitHub {
+    & $gh @args
+    if ($LASTEXITCODE -ne 0) { throw "GitHub CLI failed ($LASTEXITCODE). Check gh auth status and repository Actions permissions." }
+}
+if (!$RunId) {
+    $response = Invoke-OrchardGitHub api --hostname github.com -X POST "repos/$repo/actions/workflows/build.yml/dispatches" -H 'X-GitHub-Api-Version: 2026-03-10' -f "ref=$branch" -f 'inputs[hardware_tag]=dev' -F 'inputs[dev]=false'
+    $RunId = ($response | ConvertFrom-Json).workflow_run_id
+    if (!$RunId) { throw 'Missing workflow run ID. Check Actions before starting another build.' }
+}
+Write-Host "https://github.com/$repo/actions/runs/$RunId"
+Write-Host "Resume with -RunId $RunId"
+$info = Invoke-OrchardGitHub api --hostname github.com "repos/$repo/actions/runs/$RunId" | ConvertFrom-Json
+if ($info.head_branch -cne $branch -or $info.event -ne 'workflow_dispatch' -or $info.path -ne '.github/workflows/build.yml') {
+    throw 'Unexpected workflow, event or branch.'
+}
+Write-Host "Commit $($info.head_sha)"
+if ($info.status -ne 'completed') {
+    Invoke-OrchardGitHub run watch $RunId -R "github.com/$repo" --interval 20 --exit-status
+} elseif ($info.conclusion -ne 'success') {
+    throw "Build ended with $($info.conclusion)."
+}
+$folder = "orchard-arm64-$RunId"
+$outDir = Join-Path (Get-Location).Path $folder
+$stage = "$outDir-$([guid]::NewGuid().ToString('N'))"
+if (Test-Path -LiteralPath $outDir) { throw "Destination already exists. Use a new working directory to download again: $outDir" }
+Invoke-OrchardGitHub run download $RunId -R "github.com/$repo" -n omarchy-release-aarch64 -D $stage
+foreach ($file in 'index.toml','release.toml','root.blocks.zst','root.map.json','logo.bin','build-receipt.json','rootfs.json') {
+    $item = Get-Item -LiteralPath (Join-Path $stage $file)
+    if ($item.PSIsContainer -or !$item.Length) { throw "Invalid artifact file: $file" }
+}
+Move-Item -LiteralPath $stage -Destination $outDir
+Write-Host "Downloaded: $outDir"
+if ($Target) {
+    $remote = & ssh $Target 'mktemp -d ~/orchard-arm64.XXXXXXXX'
+    if ($LASTEXITCODE -ne 0 -or $remote -is [array] -or $remote -notmatch '^/[a-zA-Z0-9_./-]+/orchard-arm64\.[a-zA-Z0-9]+$') { throw 'Could not create a private Pi staging directory.' }
+    & scp -r $outDir "${Target}:$remote/"
+    if ($LASTEXITCODE -ne 0) { throw "Copy failed. Incomplete Pi directory: $remote" }
+    Write-Host ".\Start-Orchard.ps1 -Target $Target -Action Install -PiManifest $remote/$folder/release.toml"
+}
