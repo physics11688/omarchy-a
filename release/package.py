@@ -97,17 +97,30 @@ def package_info(path):
     return info
 
 
+def fetch(url, tries=6):
+    """URL's bytes. A busy server (5xx) or a dropped connection is asked again, for about a minute."""
+    import time
+    from urllib.error import HTTPError
+    from urllib.request import urlopen
+    for attempt in range(tries):
+        try:
+            with urlopen(url, timeout=60) as response:
+                return response.read()
+        except OSError as problem:
+            if (isinstance(problem, HTTPError) and problem.code < 500 and problem.code != 429) or attempt == tries - 1:
+                raise
+            time.sleep(2 ** (attempt + 1))
+
+
 def recipe(directory, source=None):
     """The recipe into DIRECTORY, from SOURCE (a checkout's packages/omarchy-a/arch) or the package repository's main."""
-    from urllib.request import urlopen
     directory.mkdir(parents=True)
     source = source or os.environ.get('OMARCHY_A_RECIPE')
     for name in RECIPE_FILES:
         if source:
             data = (Path(source) / name).read_bytes()
         else:
-            with urlopen(RECIPE_URL + name, timeout=60) as response:
-                data = response.read()
+            data = fetch(RECIPE_URL + name)
         (directory / name).write_bytes(data)
     return directory / 'PKGBUILD'
 

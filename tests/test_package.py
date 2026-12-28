@@ -649,5 +649,26 @@ class Audit(unittest.TestCase):
         self.assertEqual(list(parse_mtree(mtree)), [])
 
 
+class Fetch(unittest.TestCase):
+    def ask(self, *answers):
+        from unittest import mock
+        from release import package
+        with mock.patch('urllib.request.urlopen', side_effect=answers) as asked, mock.patch('time.sleep'):
+            try:
+                return package.fetch('https://example.invalid/x'), asked.call_count
+            except OSError as problem:
+                return problem, asked.call_count
+
+    def test_a_busy_server_is_asked_again_and_a_missing_file_is_not(self):
+        import io
+        from urllib.error import HTTPError
+
+        def refused(code):
+            return HTTPError('https://example.invalid/x', code, 'no', {}, None)
+        self.assertEqual(self.ask(refused(503), ConnectionResetError(), io.BytesIO(b'recipe')), (b'recipe', 3))
+        self.assertEqual(self.ask(refused(404))[1], 1)
+        self.assertEqual(self.ask(*[refused(503)] * 6)[1], 6)
+
+
 if __name__ == '__main__':
     unittest.main()
