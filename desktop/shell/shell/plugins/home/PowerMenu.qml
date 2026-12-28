@@ -16,20 +16,27 @@ Item {
 
   property bool opened: false
 
-  function open() { root.opened = true }
+  // Power off is asked for twice: only a computer starts Omarchy again.
+  property bool offAsked: false
+
+  function open() { root.offAsked = false; root.opened = true }
   function close() { root.opened = false }
-  function toggle() { root.opened = !root.opened }
+  function toggle() { root.opened ? root.close() : root.open() }
 
   readonly property var entries: [
     { text: Commons.I18n.t("power.lock"), icon: "\uf023", command: ["omarchy-system-lock"] },
     { text: Commons.I18n.t("power.logout"), icon: "\u{f0343}", command: ["omarchy-system", "logout"] },
     { text: Commons.I18n.t("power.restart"), icon: "\u{f0709}", command: ["omarchy-system", "reboot"] },
-    { text: Commons.I18n.t("power.off"), icon: "\u{f0425}", urgent: true, command: ["omarchy-system", "shutdown"] },
+    { text: Commons.I18n.t("power.off"), icon: "\u{f0425}", urgent: true, twice: true, command: ["omarchy-system", "shutdown"] },
     { text: Commons.I18n.t("power.menu"), icon: "\ue900", iconFont: "omarchy",
       command: ["omarchy-shell", "shell", "toggle", "omarchy.menu", "{\"menu\":\"root\"}"] }
   ]
 
   function run(entry) {
+    if (entry.twice && !root.offAsked) {
+      root.offAsked = true
+      return
+    }
     root.close()
     Quickshell.execDetached(entry.command)
   }
@@ -83,7 +90,7 @@ Item {
             MenuRow {
               required property var modelData
               large: true
-              text: modelData.text
+              text: modelData.twice && root.offAsked ? Commons.I18n.t("power.offConfirm") : modelData.text
               icon: modelData.icon
               iconFont: modelData.iconFont || Style.font.menuFamily
               tint: modelData.urgent ? Commons.Color.urgent : Commons.Color.popups.text

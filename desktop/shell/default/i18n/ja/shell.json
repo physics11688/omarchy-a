@@ -42,6 +42,7 @@
   "power.logout": "ログアウト",
   "power.restart": "再起動",
   "power.off": "電源を切る",
+  "power.offConfirm": "切る（起動にPCが必要）",
   "power.menu": "Omarchy メニュー",
   "launcher.actions": "操作",
   "launcher.addApps": "アプリを追加…",

@@ -100,7 +100,7 @@ class MenuShutdownTests(unittest.TestCase):
     def test_reboot_shows_its_notice_before_the_reboot(self):
         result, calls = self.run_action(menu_action('reboot'))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.exit_steps(calls, 'reboot', 'system.rebooting', 'systemctl reboot --no-wall')
+        self.exit_steps(calls, 'reboot', 'system.rebooting', 'systemctl soft-reboot --no-wall')
 
     def test_shutdown_shows_its_notice_before_the_poweroff(self):
         result, calls = self.run_action(menu_action('shutdown'))
@@ -113,10 +113,10 @@ class MenuShutdownTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls.count('omarchy-shell osd drawn'), 20)
         self.assertEqual(calls.count('sleep 0.1'), 20)
-        self.assertEqual([c for c in calls if c != 'sleep 1'][-1], 'systemctl reboot --no-wall')
+        self.assertEqual([c for c in calls if c != 'sleep 1'][-1], 'systemctl soft-reboot --no-wall')
 
     def test_failure_is_notified_and_returned(self):
-        for name, verb in (('logout', 'labwc --exit'), ('reboot', 'systemctl reboot --no-wall'),
+        for name, verb in (('logout', 'labwc --exit'), ('reboot', 'systemctl soft-reboot --no-wall'),
                            ('shutdown', 'systemctl poweroff --no-wall')):
             with self.subTest(name):
                 result, calls = self.run_action(menu_action(name), TEST_STATUS='1')

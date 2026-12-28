@@ -20,7 +20,10 @@ action=${1:-}
 case $action in
   # Labwc port: login-session starts Labwc again when it exits, behind the lock.
   logout) command=(labwc --exit) ;;
-  reboot) command=(systemctl reboot --no-wall) ;;
+  # Everything but the kernel starts again. A full reboot goes through Apple's
+  # boot ROM, which starts iPadOS: only a computer brings Omarchy back from it.
+  # `systemctl reboot` still does that one.
+  reboot) command=(systemctl soft-reboot --no-wall) ;;
   firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
   shutdown) command=(systemctl poweroff --no-wall) ;;
   *) echo "$usage" >&2; exit 2 ;;

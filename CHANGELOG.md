@@ -14,6 +14,9 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- Restart no longer needs a computer: it starts everything but the kernel
+  again (`systemctl soft-reboot`), so the tablet does not fall back to iPadOS.
+  Power off asks a second time, as only a computer starts Omarchy after it.
 - Japanese typing is there from the start: tap A at the top right, or press
   Ctrl+Space, and it turns to あ. Setup > Keyboard > Input Methods failed
   before; it now sets up the method of the display language, and
