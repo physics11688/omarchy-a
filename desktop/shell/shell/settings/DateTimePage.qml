@@ -101,7 +101,7 @@ Item {
       SettingsItem {
         settings: page.settings
         label: Commons.I18n.t("settings.timeNow")
-        value: page.now.toLocaleDateString(Qt.locale(), "d MMMM yyyy") + ", " + Qt.formatTime(page.now, Commons.TimeFormat.time)
+        value: page.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), Commons.I18n.t("date.dayMonthYear", "d MMMM yyyy")) + ", " + Qt.formatTime(page.now, Commons.TimeFormat.time)
       }
     }
   }

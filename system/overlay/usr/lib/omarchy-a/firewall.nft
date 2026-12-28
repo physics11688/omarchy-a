@@ -1,0 +1,32 @@
+# What may reach the tablet from outside (omarchy-firewall.service). What it
+# asks for itself always comes back. Its own table: Docker's, NetworkManager's
+# and a person's other tables stay as they are.
+# To open a port, put a file in /etc/omarchy-a/firewall.d, such as
+#   localsend.nft:  tcp dport 53317 accept
+#                   udp dport 53317 accept
+# and run: sudo systemctl reload omarchy-firewall
+table inet omarchy_a {}
+delete table inet omarchy_a
+table inet omarchy_a {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    ct state established,related accept
+    ct state invalid drop
+    iif "lo" accept
+    # The cable: the computer installs, repairs and signs in over it.
+    iifname "usb0" accept
+    # Containers and virtual machines on the tablet itself.
+    iifname "docker*" accept
+    iifname "br-*" accept
+    iifname "podman*" accept
+    iifname "virbr*" accept
+    meta l4proto { icmp, ipv6-icmp } accept
+    # An address from the router, and names and printers on the local network.
+    udp sport 67 udp dport 68 accept
+    ip6 saddr fe80::/10 udp dport 546 accept
+    udp dport 5353 accept
+    # SSH takes keys only (orchard-ssh.service). Slow down who knocks.
+    tcp dport 22 ct state new limit rate 12/minute burst 12 packets accept
+    include "/etc/omarchy-a/firewall.d/*.nft"
+  }
+}

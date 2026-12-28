@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Files</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#5ad1ff"/>
+      <stop offset="1" stop-color="#2f7bff"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="44" width="448" height="448" rx="116" fill="#2b2350" opacity=".28"/>
+  <rect x="32" y="28" width="448" height="448" rx="116" fill="url(#tile)"/>
+  <path d="M148 28H364A116 116 0 0 1 480 144V170C400 236 150 250 32 196V144A116 116 0 0 1 148 28Z" fill="#ffffff" opacity=".16"/>
+  <path d="M108 170A34 34 0 0 1 142 136H214L250 172H370A34 34 0 0 1 404 206V340H108Z" fill="#ffb02e"/>
+  <rect x="146" y="164" width="220" height="150" rx="20" fill="#ffffff"/>
+  <path d="M178 200H300" fill="none" stroke="#ff9ec0" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M100 236A30 30 0 0 1 130 206H382A30 30 0 0 1 412 236V338A44 44 0 0 1 368 382H144A44 44 0 0 1 100 338Z" fill="#ffd84d"/>
+  <rect x="214" y="322" width="84" height="20" rx="10" fill="#ff9f1c"/>
+</svg>

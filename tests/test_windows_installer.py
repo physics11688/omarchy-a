@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 
 WINDOWS = Path(__file__).resolve().parents[1] / 'tools/windows'
@@ -80,10 +81,42 @@ class Installer(unittest.TestCase):
     def run_installer(self, *args, answer='INSTALL\n'):
         env = dict(os.environ, T=str(self.tmp), PATH=f'{self.tmp}/bin:{os.environ["PATH"]}', OS='Windows_NT',
                    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT='1', POWERSHELL_TELEMETRY_OPTOUT='1')
-        ran = subprocess.run([PWSH, '-NoProfile', '-File', WINDOWS / 'Install-Orchard.ps1', *args], env=env,
-                             input=answer, capture_output=True, text=True, timeout=90)
+        command = [PWSH, '-NoProfile', '-File', str(WINDOWS / 'Install-Orchard.ps1'), *args]
+        if isinstance(answer, str):
+            ran = subprocess.run(command, env=env, input=answer, capture_output=True, text=True, timeout=90)
+        else:
+            ran = self.converse(command, env, answer)
         calls = self.tmp / 'calls'
         return ran, calls.read_text() if calls.exists() else ''
+
+    def converse(self, command, env, answers):
+        """Each (prompt, answer) given once its prompt shows, as a person does:
+        PowerShell's Read-Host takes all the input there is, and what runs after
+        it would get none."""
+        process = subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(process.stdout.close)
+        stop = threading.Timer(90, process.kill)
+        stop.start()
+        output, seen = b'', 0
+        try:
+            for prompt, answer in answers:
+                while (at := output.find(prompt.encode(), seen)) < 0:
+                    chunk = os.read(process.stdout.fileno(), 65536)
+                    if not chunk:
+                        break
+                    output += chunk
+                if at < 0:
+                    break
+                seen = at + len(prompt.encode())
+                process.stdin.write(answer.encode() + b'\n')
+                process.stdin.flush()
+            process.stdin.close()
+            while chunk := os.read(process.stdout.fileno(), 65536):
+                output += chunk
+            code = process.wait()
+        finally:
+            stop.cancel()
+        return subprocess.CompletedProcess(command, code, output.decode(errors='replace'), '')
 
     def test_a_new_pc_gets_everything_then_the_system(self):
         (self.tmp / 'wsl').write_text('2.5.7')
@@ -138,19 +171,24 @@ class Installer(unittest.TestCase):
         home.mkdir()
         os.environ['HOME'], old = str(home), os.environ.get('HOME', '/')
         self.addCleanup(os.environ.__setitem__, 'HOME', old)
-        ran, calls = self.run_installer('-Action', 'Backup')
+        ran, calls = self.run_installer('-Action', 'Backup', answer='long enough 1\nlong enough 1\n')
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn('orchard [ssh-access]', calls)     # asked for once, then used
         saved, = (home / 'OmarchyA-Backup').iterdir()
-        self.assertRegex(saved.name, r'^omarchy-\d{8}-\d{6}\.tar\.zst$')
+        self.assertRegex(saved.name, r'^omarchy-\d{8}-\d{6}\.tar\.zst\.gpg$')
         note.unlink()                                      # the device is installed anew
         ran, calls = self.run_installer('-Action', 'Restore', answer='no\n')
         self.assertFalse(note.exists())
-        ran, calls = self.run_installer('-Action', 'Restore', answer='RESTORE\n')
+        self.assertNotIn('大事'.encode(), saved.read_bytes())
+        ran, calls = self.run_installer('-Action', 'Restore', answer=[('RESTORE と入力', 'RESTORE'), ('パスフレーズ: ', 'wrong words')])
+        self.assertIn('パスフレーズが違うか', ran.stdout)
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertFalse(note.exists())
+        ran, calls = self.run_installer('-Action', 'Restore', answer=[('RESTORE と入力', 'RESTORE'), ('パスフレーズ: ', 'long enough 1')])
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertEqual(note.read_text(), '大事')
         self.assertTrue(os.access(self.tmp / 'device/.local/bin/omarchy-data', os.X_OK))
-        self.assertEqual(list(Path('/tmp').glob('omarchy-data-*')), [])
+        self.assertEqual(list(Path('/tmp').glob('omarchy-data.*')), [])
 
     def test_a_backup_cut_off_leaves_no_file_that_looks_whole(self):
         (self.tmp / 'wsl').write_text('2.5.7')
@@ -158,7 +196,7 @@ class Installer(unittest.TestCase):
         self.program('linux/zstd', '#!/bin/bash\n[[ $1 != -tq ]] || exit 1\nexec /usr/bin/zstd "$@"\n')
         os.environ['HOME'], old = str(self.tmp), os.environ.get('HOME', '/')
         self.addCleanup(os.environ.__setitem__, 'HOME', old)
-        ran, _ = self.run_installer('-Action', 'Backup')
+        ran, _ = self.run_installer('-Action', 'Backup', answer='long enough 1\nlong enough 1\n')
         self.assertNotEqual(ran.returncode, 0)
         self.assertEqual(list((self.tmp / 'OmarchyA-Backup').iterdir()), [])
 

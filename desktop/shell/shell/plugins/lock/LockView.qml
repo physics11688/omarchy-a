@@ -325,7 +325,7 @@ Item {
           Text {
             x: root.landscape ? 0 : (parent.width - width) / 2
             textFormat: Text.PlainText
-            text: Qt.locale().toString(root.now, "dddd, d MMMM")
+            text: Qt.locale(Commons.I18n.formatLocale).toString(root.now, Commons.I18n.t("date.weekdayDayMonth", "dddd, d MMMM"))
             color: Commons.Color.lock.text
             font.family: Style.font.family
             font.pixelSize: root.pt("date")

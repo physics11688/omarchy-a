@@ -1,0 +1,22 @@
+[Unit]
+Description=Keep unasked connections out
+Documentation=file:/usr/lib/omarchy-a/firewall.nft
+# Before the first network is up, so there is no moment without it.
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+After=systemd-modules-load.service local-fs.target
+Conflicts=shutdown.target
+ConditionFileIsExecutable=/usr/bin/nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# nft takes the whole file or nothing: a mistake in firewall.d on a reload
+# leaves the rules that were there.
+ExecStart=/usr/bin/nft -f /usr/lib/omarchy-a/firewall.nft
+ExecReload=/usr/bin/nft -f /usr/lib/omarchy-a/firewall.nft
+ExecStop=/usr/bin/nft delete table inet omarchy_a
+
+[Install]
+WantedBy=multi-user.target

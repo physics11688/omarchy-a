@@ -2,7 +2,7 @@
 
 # omarchy:summary=Save your files, settings and app list in one file, and put them back after a new install
 # omarchy:args=backup <file|-> | restore <file|-> | apps
-# omarchy:examples=omarchy-data backup /run/media/tablet/USB/tablet.tar.zst | omarchy-data restore tablet.tar.zst | omarchy-data apps
+# omarchy:examples=omarchy-data backup /run/media/tablet/USB/tablet.tar.zst.gpg | omarchy-data restore tablet.tar.zst.gpg | omarchy-data apps
 
 # The archive (tar, Zstandard with its checksum): omarchy-data/ names what is in
 # it and the installed apps, home/ is the home directory. "-" is standard input
@@ -31,6 +31,41 @@ trap '[[ -z $work ]] || rm -rf -- "$work"' EXIT
 excluded=(.cache .local/share/Trash .local/share/flatpak .local/state/omarchy/restored-apps
   .ssh/authorized_keys .omarchy-restore.*)
 
+# A name that ends in .gpg is encrypted (AES-256, checked when it is read) with
+# a passphrase, asked for here or read from OMARCHY_DATA_PASSPHRASE_FD.
+passphrase=
+ask_passphrase() {
+  local again
+  if [[ -n ${OMARCHY_DATA_PASSPHRASE_FD:-} ]]; then
+    IFS= read -r passphrase <&"$OMARCHY_DATA_PASSPHRASE_FD" || true
+  else
+    say 'Passphrase of the backup:' 'バックアップのパスフレーズ:'
+    IFS= read -rs passphrase < /dev/tty
+    if [[ $1 == new ]]; then
+      say 'The same again:' 'もう一度入力:'
+      IFS= read -rs again < /dev/tty
+      [[ $passphrase == "$again" ]] || fail 'The two are not the same.' '2回の入力が一致しません。'
+    fi
+  fi
+  [[ $1 != new || ${#passphrase} -ge 8 ]] || fail 'Use 8 characters or more.' '8文字以上にしてください。'
+}
+# A home of its own: no key ring of the person's is read or made.
+gpg_with_passphrase() {
+  mkdir -p "$work/gpg"
+  gpg --homedir "$work/gpg" --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-fd 9 "$@" 9<<< "$passphrase"
+}
+write_archive() {
+  if [[ -z $1 ]]; then zstd -q -T0 -3
+  elif [[ $1 == *.gpg.part ]]; then
+    zstd -q -T0 -3 | gpg_with_passphrase --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 --compress-algo none > "$1"
+  else zstd -q -T0 -3 > "$1"; fi
+}
+read_archive() {
+  if [[ $1 == - ]]; then zstd -dcq
+  elif [[ $1 == *.gpg || $1 == *.gpg.part ]]; then gpg_with_passphrase --decrypt "$1" | zstd -dcq
+  else zstd -dcq -- "$1"; fi
+}
+
 backup() {
   local target=$1 meta size pattern status=0 out=''
   local -a exclude=()
@@ -51,6 +86,7 @@ backup() {
   # it is another account's file.
   if [[ $target != - ]]; then
     [[ ! -e $target ]] || fail "$target exists already." "$target はすでにあります。"
+    [[ $target != *.gpg ]] || ask_passphrase new
     # An archive in the home directory must not hold itself.
     out=$(realpath -m -- "$target").part
     exclude+=("--exclude=./${out#"$HOME"/}")
@@ -60,28 +96,35 @@ backup() {
   { tar --create --file=- --directory="$work" omarchy-data \
       --directory="$HOME" --wildcards --anchored "${exclude[@]}" --warning=no-file-changed --warning=no-file-removed \
       --warning=no-file-ignored --transform='flags=r;s,^\.,home,' . || status=$?
-    (( status <= 1 )); } | if [[ -n $out ]]; then zstd -q -T0 -3 > "$out"; else zstd -q -T0 -3; fi ||
+    (( status <= 1 )); } | write_archive "$out" ||
     { [[ -z $out ]] || rm -f -- "$out"
       fail 'The backup failed; nothing was saved.' 'バックアップに失敗しました。保存は完了していません。'; }
   if [[ $target != - ]]; then
-    zstd -tq -- "$out" || { rm -f -- "$out"; fail 'The backup cannot be read back.' '保存したファイルを読み直せませんでした。'; }
+    read_archive "$out" > /dev/null || { rm -f -- "$out"; fail 'The backup cannot be read back.' '保存したファイルを読み直せませんでした。'; }
     mv -- "$out" "$target"
   fi
-  say 'Saved. Keep the file safe: it holds passwords and keys kept in your home directory.' \
-    '保存しました。ブラウザのパスワードや SSH 鍵も含まれます。人に渡さず、安全に保管してください。'
+  if [[ $target == *.gpg ]]; then
+    say 'Saved and encrypted. Without the passphrase nobody can read it, you neither.' '暗号化して保存しました。パスフレーズを忘れると、本人でも戻せません。'
+  elif [[ $target == - ]]; then
+    say 'Sent.' '端末からの送信が終わりました。'
+  else
+    say 'Saved, not encrypted: it holds passwords and keys. A name ending in .gpg encrypts it.' \
+      '保存しました。暗号化していないため、パスワードや鍵を読み取れる状態です。名前の末尾を .gpg にすると暗号化します。'
+  fi
 }
 
 restore() {
   local source=$1 staged saved
   [[ $source == - || -r $source ]] || fail "Cannot read $source." "$source を読めません。"
+  [[ $source != *.gpg ]] || ask_passphrase known
   # Beside the files it replaces: taken whole and checked first, so that a cable
   # pulled out halfway changes nothing.
   work=$(mktemp -d "$HOME/.omarchy-restore.XXXXXX")
   say 'Reading and checking the backup' 'バックアップを読み込んで確認しています'
-  if [[ $source == - ]]; then zstd -dcq; else zstd -dcq -- "$source"; fi |
+  read_archive "$source" |
     tar --extract --file=- --directory="$work" --no-same-owner ||
-    fail 'The backup is damaged or incomplete, or the storage is full. Nothing was changed.' \
-      'バックアップが壊れているか途中で切れています。または空き容量が足りません。何も変更していません。'
+    fail 'The backup is damaged or incomplete, the passphrase is wrong, or the storage is full. Nothing was changed.' \
+      'バックアップが壊れているか途中で切れています。またはパスフレーズが違うか、空き容量が足りません。何も変更していません。'
   staged=$work/home
   grep -qx 'format=1' "$work/omarchy-data/info" 2>/dev/null && [[ -d $staged ]] ||
     fail 'This is not a backup made by omarchy-data.' 'omarchy-data のバックアップではありません。'

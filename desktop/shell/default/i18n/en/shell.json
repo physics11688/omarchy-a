@@ -880,5 +880,7 @@
   "shortcuts.snapRight": "Snap to Right",
   "shortcuts.switchWindows": "Switch Windows",
   "shortcuts.switchWindowsBack": "Switch Windows Backwards",
-  "settings.time24": "24-Hour Time"
+  "settings.time24": "24-Hour Time",
+  "date.weekdayDayMonth": "dddd, d MMMM",
+  "date.dayMonthYear": "d MMMM yyyy"
 }

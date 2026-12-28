@@ -32,7 +32,7 @@ irm https://raw.githubusercontent.com/physics11688/omarchy-a/main/tools/windows/
 | 端末が見つからない | 「状態を確認」を押す。iPad のロックを解除して「信頼」を選ぶ。iTunes や Apple デバイスは閉じる |
 | 途中で反応しなくなった | セキュリティソフトが usbipd（TCP 3240）を止めていないか確認する |
 
-usbipd-win は、同じ LAN から接続できるファイアウォール規則を追加します。使い終わったら、次のコマンドで元に戻せます。1行目は専用環境とその中のデータを消します。
+usbipd-win は、同じ LAN の機器から接続できるファイアウォール規則を追加します。公共の Wi-Fi では使わず、使い終わったら削除することを勧めます。使い終わったら、次のコマンドで元に戻せます。1行目は専用環境とその中のデータを消します。
 
 ```powershell
 wsl --unregister Orchard
@@ -48,13 +48,13 @@ winget uninstall dorssel.usbipd-win
 
 移るのは、ホームフォルダーのファイル、設定、ブラウザのデータ、SSH 鍵、アプリの一覧です。Wi-Fi のパスワード、画面の PIN、ログインのパスワード、Flatpak アプリの本体、キャッシュは移りません。復元で置き換わったファイルは、端末の `~/.local/state/omarchy/before-restore-日時.tar.zst` に残ります。途中でケーブルが抜けたり、ファイルが壊れていたりした場合は、何も変更せずに止まります。
 
-**バックアップにはパスワードや鍵が暗号化されずに入ります。** 人に渡さないでください。
+パソコンに保存するファイルは、最初に決めるパスフレーズで暗号化されます（AES-256）。**パスフレーズを忘れると、本人でも戻せません。** 別の場所に控えてください。
 
-端末だけでも、USB メモリなどに保存できます。
+端末だけでも、USB メモリなどに保存できます。名前の末尾を `.gpg` にすると暗号化されます。付けない場合は、パスワードや鍵が読める状態で保存されます。
 
 ```bash
-omarchy-data backup /run/media/tablet/USB/tablet.tar.zst
-omarchy-data restore /run/media/tablet/USB/tablet.tar.zst
+omarchy-data backup /run/media/tablet/USB/tablet.tar.zst.gpg
+omarchy-data restore /run/media/tablet/USB/tablet.tar.zst.gpg
 ```
 
 ## 動きが重いとき

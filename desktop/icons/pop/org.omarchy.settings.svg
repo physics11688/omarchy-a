@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Settings</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#ff8fb1"/>
+      <stop offset="1" stop-color="#ff4d6d"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="44" width="448" height="448" rx="116" fill="#2b2350" opacity=".28"/>
+  <rect x="32" y="28" width="448" height="448" rx="116" fill="url(#tile)"/>
+  <path d="M148 28H364A116 116 0 0 1 480 144V170C400 236 150 250 32 196V144A116 116 0 0 1 148 28Z" fill="#ffffff" opacity=".16"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(0 256 252)"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(45 256 252)"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(90 256 252)"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(135 256 252)"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(180 256 252)"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(225 256 252)"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(270 256 252)"/>
+  <rect x="226" y="104" width="60" height="72" rx="22" fill="#ffffff" transform="rotate(315 256 252)"/>
+  <circle cx="256" cy="252" r="104" fill="#ffffff"/>
+  <circle cx="256" cy="252" r="50" fill="#ff5d8f"/>
+  <circle cx="256" cy="252" r="22" fill="#ffd23f"/>
+</svg>

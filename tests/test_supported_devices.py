@@ -49,9 +49,9 @@ class SupportedDevices(unittest.TestCase):
 
     def test_block_lists_confirmed_chips_models_and_gpu(self):
         block = supported.block(TABLE)
-        self.assertIn('**For the whole Apple A-series platform, A5 to A13.** Installs confirmed on A7, A9 and A10X.', block)
-        self.assertIn('**Installed and running on** the iPad Air, iPad 5, iPhone 6s Plus and iPad Pro 2 (12.9-inch).', block)
-        self.assertIn('**Fully GPU-accelerated desktop on** the iPad 5 and iPhone 6s Plus.', block)
+        self.assertIn('**対象チップ:** Apple A5〜A13（インストール確認済み: A7、A9、A10X）', block)
+        self.assertIn('**インストールして動いた機種:** iPad Air、iPad 5、iPhone 6s Plus、iPad Pro 2 (12.9-inch)', block)
+        self.assertIn('**GPU で滑らかに描画できる機種:** iPad 5、iPhone 6s Plus', block)
         self.assertNotIn('mini 3', block)
 
     def test_the_range_leaves_out_other_makers_chips(self):

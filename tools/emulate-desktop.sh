@@ -85,6 +85,23 @@ if [[ -z ${OFFICIAL:-} ]]; then
 for part in bin default shell; do
   rsync -a --exclude='*.orig' "$project/desktop/shell/$part/" "$root$omarchy/$part/"
 done
+rsync -a "$project/desktop/icons/" "$root$omarchy/icons/"
+"$project/desktop/pop-tiles" "$root$omarchy/icons"
+# The translations come with upstream Omarchy, at the image's own commit.
+i18n=$root$omarchy/default/i18n/ja
+for file in shell menu keybindings; do
+  url=https://raw.githubusercontent.com/basecamp/omarchy/$(<"$root$omarchy/UPSTREAM_COMMIT")/default/i18n/ja/$file.json
+  curl -fsSL "$url" -o "$work/$file.json"
+  python3 - "$work/$file.json" "$project/desktop/shell/default/i18n/ja/$file.json" "$i18n/$file.json" <<'PY'
+import json, sys
+from pathlib import Path
+texts = json.loads(Path(sys.argv[1]).read_text())
+if Path(sys.argv[2]).exists():
+    texts.update(json.loads(Path(sys.argv[2]).read_text()))
+Path(sys.argv[3]).write_text(json.dumps(texts, ensure_ascii=False))
+PY
+done
+install -D -m 644 "$project/desktop/configuration/language" "$root/etc/skel/.config/omarchy/language"
 find "$root$omarchy/shell" -name '*.qml' -exec sed -i -E 's/^(import QtQuick)( as .*)?$/\1 6.11\2/' {} +
 rsync -a "$project/system/overlay/usr/share/" "$root/usr/share/"
 chmod 755 "$root$omarchy"/bin/*
@@ -98,7 +115,9 @@ else
   echo "$cc がないため、C のプログラムは公式版のままです。"
 fi
 fi
-[[ -d $root/home/tablet ]] || cp -a "$root/etc/skel" "$root/home/tablet"
+# What a new user starts with, also where the image made the user already.
+mkdir -p "$root/home/tablet"
+rsync -a --ignore-existing "$root/etc/skel/" "$root/home/tablet/"
 chown -R 1000:1000 "$root/home/tablet"
 
 mount -t proc proc "$root/proc"

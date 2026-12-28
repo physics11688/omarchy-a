@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set the language of the desktop
+# omarchy:args=[<code>|list|locale [<code>]]
+# omarchy:examples=omarchy language | omarchy language ja | omarchy language list
+
+# The tablet's own. Upstream's also generates a system locale as root, sets up
+# input methods and restarts Hyprland; here the shell and the commands follow
+# the language file at once, and the session's locale stays as it is.
+set -euo pipefail
+locales=${OMARCHY_LOCALES_JSON:-$OMARCHY_PATH/default/i18n/locales.json}
+file=${OMARCHY_LANGUAGE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language}
+
+known() { jq -e --arg code "$1" 'has($code)' "$locales" >/dev/null; }
+current() {
+  local code=
+  if [[ -f $file ]]; then read -r code < "$file" || true; fi
+  if [[ -n $code ]] && known "$code"; then printf '%s\n' "$code"; else echo en; fi
+}
+need_known() {
+  known "$1" && return
+  echo "Unknown language: $1 (omarchy-language list shows the codes)" >&2
+  exit 1
+}
+
+case ${1:-} in
+  '') current ;;
+  list)
+    jq -r 'to_entries | sort_by(if .key == "en" then "" else .value.englishName end)[] | [.value.name, .key, .value.englishName] | @tsv' "$locales" ;;
+  locale)
+    code=${2:-$(current)}
+    need_known "$code"
+    jq -r --arg code "$code" '.[$code].locale // empty' "$locales" ;;
+  *)
+    need_known "$1"
+    mkdir -p "${file%/*}"
+    # In one step: the shell watches the file.
+    next=$(mktemp "$file.XXXXXX")
+    printf '%s\n' "$1" > "$next"
+    chmod 644 "$next"
+    mv -f "$next" "$file" ;;
+esac

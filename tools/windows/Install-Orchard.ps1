@@ -189,12 +189,22 @@ function Invoke-Data([string]$command, [string]$file) {
 $data = @'
 set -euo pipefail
 export PATH="/root/.local/bin:$PATH"
-command -v zstd >/dev/null || { apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y zstd; }
+command -v zstd >/dev/null && command -v gpg >/dev/null || { apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y zstd gpg gpg-agent; }
 file=$(wslpath -u "$(echo @FILE@ | base64 -d)")
 script=$(mktemp)
-remote=/tmp/omarchy-data-$$
+remote=
+gpg_home=$(mktemp -d)
 on_device() { orchard exec @REACH@ -- "$@"; }
-cleanup() { rm -f "$script"; [ "@COMMAND@" != backup ] || rm -f "$file.part"; on_device rm -f "$remote" </dev/null >/dev/null 2>&1 || true; }
+cleanup() {
+  rm -rf "$script" "$gpg_home"
+  [ "@COMMAND@" != backup ] || rm -f "$file.part"
+  [ -z "$remote" ] || on_device rm -f "$remote" </dev/null >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+# The passphrase goes to gpg on a descriptor of its own: never on a command
+# line, in a file or to the device.
+ask() { printf '%s: ' "$1"; IFS= read -rs answer; echo; }
+crypt() { gpg --homedir "$gpg_home" --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-fd 9 "$@" 9<<< "$passphrase"; }
 echo @SCRIPT@ | base64 -d > "$script"
 if ! on_device true </dev/null; then
   if [ -n "@REACH@" ]; then
@@ -205,17 +215,29 @@ if ! on_device true </dev/null; then
   orchard ssh-access
   on_device true </dev/null
 fi
-trap cleanup EXIT
+if [ "@COMMAND@" = backup ]; then
+  echo 'バックアップを暗号化するパスフレーズを決めてください（8文字以上）。忘れると誰にも戻せません。'
+  ask 'パスフレーズ'; passphrase=$answer
+  ask 'もう一度'
+  [ "$passphrase" = "$answer" ] || { echo '2回の入力が一致しません。' >&2; exit 1; }
+  [ "${#passphrase}" -ge 8 ] || { echo '8文字以上にしてください。' >&2; exit 1; }
+elif [[ $file == *.gpg ]]; then
+  ask 'バックアップのパスフレーズ'; passphrase=$answer
+fi
+remote=$(on_device mktemp /tmp/omarchy-data.XXXXXXXX </dev/null)
+[[ $remote =~ ^/tmp/omarchy-data\.[A-Za-z0-9]+$ ]] || { echo '端末に一時ファイルを作れませんでした。' >&2; exit 1; }
 orchard push @REACH@ "$script" "$remote"
 if [ "@COMMAND@" = backup ]; then
-  on_device env OMARCHY_DATA_LANGUAGE=ja bash "$remote" backup - </dev/null > "$file.part"
+  on_device env OMARCHY_DATA_LANGUAGE=ja bash "$remote" backup - </dev/null |
+    crypt --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 --compress-algo none > "$file.part"
   # Read back whole before it gets its name: a cable that slipped shows here.
-  zstd -tq "$file.part"
+  crypt --decrypt "$file.part" | zstd -tq
   mv "$file.part" "$file"
   echo "保存しました: $(du -h "$file" | cut -f1)"
 else
-  zstd -tq "$file"
-  on_device env OMARCHY_DATA_LANGUAGE=ja bash "$remote" restore - < "$file"
+  plain() { if [[ $file == *.gpg ]]; then crypt --decrypt "$file"; else cat "$file"; fi; }
+  plain | zstd -tq || { echo 'バックアップを読めません。パスフレーズが違うか、ファイルが壊れています。端末は変更していません。' >&2; exit 1; }
+  plain | on_device env OMARCHY_DATA_LANGUAGE=ja bash "$remote" restore -
   on_device sh -c 'command -v omarchy-data >/dev/null || install -Dm755 "$1" "$HOME/.local/bin/omarchy-data"' sh "$remote" </dev/null
 fi
 '@
@@ -277,7 +299,7 @@ $backups = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'OmarchyA-Bac
 if ($Backup -and $Action -ne 'Restore') { throw '-Backup は Restore でだけ使えます。' }
 if ($Action -eq 'Restore') {
     if (!$Backup) {
-        $latest = Get-ChildItem -Path $backups -Filter 'omarchy-*.tar.zst' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+        $latest = Get-ChildItem -Path $backups -Filter 'omarchy-*.tar.zst*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '\.tar\.zst(\.gpg)?$' } | Sort-Object Name | Select-Object -Last 1
         if (!$latest) { throw "バックアップがありません（$backups）。-Backup でファイルを指定してください。" }
         $Backup = $latest.FullName
     }
@@ -297,11 +319,11 @@ Invoke-Linux $prepare
 if ($Action -eq 'Setup') { Write-Host '準備ができました。'; return }
 if ($Action -eq 'Backup') {
     $null = New-Item -ItemType Directory -Force -Path $backups
-    $target = Join-Path $backups ('omarchy-{0}.tar.zst' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $target = Join-Path $backups ('omarchy-{0}.tar.zst.gpg' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
     Write-Step '端末のデータをこの PC に保存します（端末は Omarchy A を起動し、USB でつないでおきます）'
     Invoke-Data 'backup' $target
     Write-Host "保存先: $target" -ForegroundColor Green
-    Write-Warning 'ブラウザのパスワードや SSH 鍵も含まれます。人に渡さず、安全に保管してください。'
+    Write-Host '暗号化してあります。パスフレーズは別の場所に控えてください。'
     return
 }
 if ($Action -eq 'Restore') {

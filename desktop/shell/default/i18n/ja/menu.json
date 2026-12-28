@@ -1,0 +1,41 @@
+{
+  "system.menu": {
+    "label": "Omarchy メニュー"
+  },
+  "trigger.toggle.maximize-windows-on": {
+    "label": "ウインドウの最大化をオン"
+  },
+  "trigger.toggle.maximize-windows-off": {
+    "label": "ウインドウの最大化をオフ"
+  },
+  "trigger.toggle.window-titlebars-on": {
+    "label": "最大化中のタイトルバーを表示"
+  },
+  "trigger.toggle.window-titlebars-off": {
+    "label": "最大化中のタイトルバーを隠す"
+  },
+  "trigger.toggle.notifications-stack": {
+    "label": "通知をまとめる"
+  },
+  "trigger.toggle.notifications-one": {
+    "label": "通知を1件ずつ表示"
+  },
+  "trigger.activity": {
+    "label": "アクティビティ"
+  },
+  "setup.monitors": {
+    "label": "モニター"
+  },
+  "install.store": {
+    "label": "アプリストア"
+  },
+  "install.restored": {
+    "label": "復元したアプリ"
+  },
+  "remove.store": {
+    "label": "アプリストア"
+  },
+  "update.store": {
+    "label": "アプリストア"
+  }
+}

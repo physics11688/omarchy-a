@@ -522,7 +522,7 @@ Item {
             }
             Text {
               textFormat: Text.PlainText
-              text: Qt.locale(I18n.formatLocale).toString(new Date(root.now), "dddd, d MMMM")
+              text: Qt.locale(I18n.formatLocale).toString(new Date(root.now), I18n.t("date.weekdayDayMonth", "dddd, d MMMM"))
               color: root.text
               font.family: Style.font.family
               font.pixelSize: Style.font.subtitle
@@ -552,7 +552,7 @@ Item {
               }
               Text {
                 textFormat: Text.PlainText
-                text: Qt.locale(I18n.formatLocale).toString(new Date(root.now), "dddd, d MMMM")
+                text: Qt.locale(I18n.formatLocale).toString(new Date(root.now), I18n.t("date.weekdayDayMonth", "dddd, d MMMM"))
                 color: root.dim
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body

@@ -34,7 +34,6 @@ omarchy-hyprland-monitor-rotate	plugins/panels/monitor/Panel.qml
 omarchy-hyprland-session-lock-stranded	plugins/lock/Service.qml
 omarchy-hyprland-workspace-layout-current	plugins/bar/widgets/Workspaces.qml
 omarchy-hyprland-workspace-layout-toggle	plugins/bar/widgets/Workspaces.qml
-omarchy-language	bin/omarchy-i18n Commons/I18n.qml
 omarchy-launch-screensaver	plugins/services/idle/Service.qml
 omarchy-launch-versions	services/AppLibrary.qml
 omarchy-menu	bin/omarchy-icons-switcher bin/omarchy-menu-images

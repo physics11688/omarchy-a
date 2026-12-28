@@ -71,7 +71,7 @@ def model(device):
 
 def listed(names):
     names = list(dict.fromkeys(names))
-    return names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+    return '、'.join(names)
 
 
 def confirmed_chips(table):
@@ -93,11 +93,10 @@ def block(table):
     installs = [(model(device), chip.split(',')[0]) for device, chip, installs, _ in found if installs == YES]
     gpu = [model(device) for device, _, _, gpu in found if gpu == YES]
     lowest, highest = chip_range(table)
-    lines = [START, '', f'**For the whole Apple A-series platform, {lowest} to {highest}.** '
-             f'Installs confirmed on {listed(confirmed_chips(table))}.', '',
-             f'**Installed and running on** the {listed(name for name, _ in installs)}.']
+    lines = [START, '', f'**対象チップ:** Apple {lowest}〜{highest}（インストール確認済み: {listed(confirmed_chips(table))}）', '',
+             f'**インストールして動いた機種:** {listed(name for name, _ in installs)}']
     if gpu:
-        lines += ['', f'**Fully GPU-accelerated desktop on** the {listed(gpu)}.']
+        lines += ['', f'**GPU で滑らかに描画できる機種:** {listed(gpu)}']
     return '\n'.join(lines + ['', END])
 
 

@@ -75,7 +75,7 @@ def icons():
             for p in entries("icons")]
     if all(row["id"] != "original" for row in rows):
         rows.append({"id": "original", "preview": ""})
-    return {"current": read(current / "icons.name") or "papercraft", "rows": rows}
+    return {"current": read(current / "icons.name") or "pop", "rows": rows}
 
 
 def backgrounds():

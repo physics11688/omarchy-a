@@ -14,6 +14,17 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- The desktop starts in Japanese. Settings, the menu and the commands are
+  translated, and Settings > General > Language changes it: the menu entry had
+  no command behind it before. The lock screen's date follows the language.
+- A firewall is on from the start, and on updated tablets: from outside only
+  SSH (keys only) and what answers the tablet's own requests get in. Files in
+  /etc/omarchy-a/firewall.d open ports.
+- Backups that the Windows tools save are encrypted with a passphrase, and
+  `omarchy-data` encrypts one whose name ends in .gpg.
+- App icons are brighter: Pop, a new icon set of colorful tiles, is the
+  default. Papercraft, Arcade and Original are still under Settings >
+  Appearance > Icons, and a set that was picked stays.
 - Installs from Windows without a Raspberry Pi or a Mac: one PowerShell line
   sets up WSL2, usbipd-win and Orchard, then runs the installer. The window
   (`Orchard.cmd`) installs and starts the device from the PC too, and opens

@@ -1,115 +1,129 @@
-# Omarchy A
+# Omarchy A 日本語版
 
-The full [Omarchy](https://omarchy.org/) desktop for Apple A-series iPads, iPhones and iPods. Built on Arch Linux ARM, with Omarchy's look and feel reworked for touch.
+使わなくなった iPad や iPhone を、Linux パソコンとして生き返らせます。[Omarchy](https://omarchy.org/) のデスクトップをタッチ操作向けに作り直した [Omarchy A](https://github.com/OrchardLinux/omarchy-a) のフォークで、日本語表示と Windows からのインストールに対応しています。
 
-<!-- supported:start -->
+![ホーム画面（エミュレーターで撮影）](docs/images/home.jpg)
 
-**For the whole Apple A-series platform, A5 to A13.** Installs confirmed on A5, A6, A7, A8, A8X, A9, A9X, A10, A10X, A11, A12, MSM8974 Pro and MT8127.
+> [!WARNING]
+> **端末のデータが消えることがあります。** 必ず先にバックアップしてください。Windows から iPad へのインストールは、実機ではまだ確認できていません。まずは iPad の中身を変えない「お試し」から始めてください。
 
-**Installed and running on** the iPad mini 1, iPhone 4s, iPhone 5, iPad Air, iPad mini 2, iPad mini 3, iPhone 5s, iPad mini 4, iPhone 6, iPhone 6 Plus, iPod touch 6, iPad Air 2, iPad 5, iPhone 6s, iPhone 6s Plus, iPhone SE, iPad Pro 12.9-inch, iPad Pro 9.7-inch, iPad 6, iPad 7, iPhone 7, iPhone 7 Plus, Apple TV 4K (1st generation), iPad Pro (10.5-inch), iPad Pro 2 (12.9-inch), iPhone 8, iPhone 8 Plus, iPhone X, iPad 8, iPad mini 5, iPhone XR, iPhone XS, iPhone XS Max, Galaxy S5 (SM-G900F) and Fire TV Stick (2nd generation).
+## 用意するもの
 
-**Fully GPU-accelerated desktop on** the iPad mini 1, iPhone 4s, iPhone 5, iPad mini 4, iPhone 6, iPod touch 6, iPad 5, iPhone 6s, iPhone 6s Plus, iPhone SE, iPad Pro 9.7-inch, iPad 6, iPad 7, iPhone 7, iPhone 7 Plus, iPad Pro (10.5-inch), iPad Pro 2 (12.9-inch), iPhone 8, iPhone 8 Plus, iPad 8, iPhone XR, iPhone XS Max, Galaxy S5 (SM-G900F) and Fire TV Stick (2nd generation).
+- 対応する iPad・iPhone（[下の一覧](#対応機種)）と、画面ロックのパスコード
+- Windows 11 のパソコンと、約 10 GB の空き容量
+- **USB-A → Lightning のケーブル**（データ通信対応のもの）。Apple 純正の USB-C → Lightning ケーブルは使えません
+- 1時間ほどの時間
 
-<!-- supported:end -->
+## Windows でインストールする
 
-Every device and feature: [Does my device work?](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md#does-my-device-work)
+### 1. 準備を始める
 
-> [!TIP]
-> <a href="https://buymeacoffee.com/henrikklee"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="40"></a>
->
-> ☕ The orchard doesn't grow itself: AI, test devices and domains add up. If Orchard Linux is useful to you, [buy me a coffee](https://buymeacoffee.com/henrikklee).
-
-## Install
-
-As with installing any system, back up anything on the device you want to keep. Then, on a Mac or Linux computer, run:
-
-```sh
-curl -fsSL https://github.com/OrchardLinux/omarchy-a/releases/latest/download/install.sh | sh
-```
-
-**Orchard** opens with Omarchy A chosen and guides you through the rest. Apple's USB-C to Lightning cable isn't supported; use any other USB-C to Lightning cable or a USB-A to Lightning cable. It works with these [devices](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md).
-
-For the terminal instead, add `-s -- --cli` to the command.
-
-### Windows
-
-On Windows 11 (or Windows 10 with a current WSL), connect the device to the PC and run this in PowerShell:
+iPad をパソコンにつなぎ、ロックを解除して「このコンピュータを信頼」を選びます。次に、スタートメニューで「PowerShell」を探して開き、次の1行を貼り付けて Enter を押します。
 
 ```powershell
 irm https://raw.githubusercontent.com/physics11688/omarchy-a/main/tools/windows/install.ps1 | iex
 ```
 
-It sets up WSL2, [usbipd-win](https://github.com/dorssel/usbipd-win) and an environment of its own named `Orchard`, asking Windows for permission, then runs the same installer there. If Windows wants a restart, restart and run it again. Start the device later with **Orchard.cmd** in `%LOCALAPPDATA%\OmarchyA`. This route has not been confirmed on a real PC and device yet. Details, in Japanese: [tools/iPad-ja.md](tools/iPad-ja.md).
+必要なもの（WSL2、usbipd-win、Orchard）が自動で入ります。
 
-Both commands install the official Omarchy A. This fork's changes come only with a build of your own ([tools/iPad-ja.md](tools/iPad-ja.md)).
+- 「変更を許可しますか？」と出たら「はい」を選びます。
+- 再起動を求められたら、再起動してから同じ1行をもう一度実行します。
+- **`INSTALL` と入力するよう言われたら、まだ入力せずに Enter だけを押します。** 準備だけが終わり、iPad は変わりません。
 
-Update from the device with **Update > Omarchy** in the menu. Every tablet is on the edge channel, which brings every merged change as it lands, with orchard's dev kernel; it moves there by itself with its next update. To get releases only, choose **Update > Channel > Stable**, or run `omarchy-channel-set stable` in a terminal on the device; the tablet then stays there, and **Update > Channel > Edge** (`omarchy-channel-set edge`) goes back. The Linux storage is not encrypted. For problems, see [Troubleshooting](docs/troubleshooting.md).
+### 2. まず試す（iPad の中身は変わりません）
 
-## How it works
+エクスプローラーのアドレス欄に `%LOCALAPPDATA%\OmarchyA` と入力し、`Orchard.cmd` を開きます。**「お試し（iPad は変更なし）」** を押し、画面の案内に従います。
 
-An iPad cannot boot a Linux installer like a PC boots an ISO. [How Omarchy A gets from DFU to desktop](docs/how-it-works.md) explains the boot path, release format, device runtime, and installation lifecycle.
+途中で、ボタンを決まった順に押して「DFU モード」という状態にします。タイミングは画面に表示されます。失敗しても、やり直せます。
 
-## Contribute or bring up a device
+お試しはパソコン上のファイルから動くため、使う間はケーブルが必要で、動きも遅くなります。画面やタッチが動くかの確認に使ってください。
 
-- **Desktop:** improve touch interaction, the shell, applications, and Omarchy integration here.
-- **Hardware and host tooling:** contribute kernel patches, device trees, firmware recipes, runtime support, device adapters, boot transports and installation workflows to [orchard](https://github.com/OrchardLinux/orchard).
-- **Create your own remix:** customize the desktop, root filesystem, and image policy using the same release format; [Minimal Alpine](https://github.com/OrchardLinux/alpine) provides a smaller, Alpine-based example.
+### 3. 本番のインストール
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for bring-up guidance and [BUILD.md](BUILD.md) for image assembly and validation.
+1. お試しで作ったデータを残すなら **「データをこの PC に保存」** を押します。
+2. **「インストール」** を押し、`INSTALL` と入力します。
+3. iPadOS を残すか、どれだけの容量を使うかを、画面で選びます。
+4. パスワードと、画面ロック用の6桁の PIN を決めます。
+5. 終わったら **「保存したデータを戻す」** を押します。
 
-## Development
+### 4. 電源を入れ直すとき
 
-This repository is the distribution: desktop, root filesystem and release. The
-hardware support lives in [orchard](https://github.com/OrchardLinux/orchard) and
-the `orchard` command in [tools](https://github.com/OrchardLinux/tools); install
-the command once:
+電源を完全に切った後は、パソコンにつないで **「端末を起動」** を押す必要があります。古い iPad の仕組みによる制限です。普段はスリープで使うと手間がかかりません。
 
-```sh
-curl -fsSL https://github.com/OrchardLinux/tools/releases/latest/download/install.sh | sh
-```
+### うまくいかないとき
 
-Here, `orchard` builds from orchard's newest dev build, whose static tools
-(BusyBox, dropbear) the root takes as they are. The release is the root alone:
-kernels, m1n1, Pongo and install tools come at install time from the Orchard
-build the user chooses. To work against your own orchard
-checkout, e.g. a branch with a driver you need, run that checkout's launcher
-instead (`../orchard-installer/bin/orchard build`): it is the same command on
-that checkout. To test package changes (Labwc,
-wlroots, Mesa, …) before they are published, keep a checkout of
-[OrchardLinux/packages](https://github.com/OrchardLinux/packages) beside this one
-(`../packages`): `orchard build` then builds every package of the image whose
-recipe there differs from the published one, caches it by recipe, installs it in
-place of `[orchard]`'s, and prints which packages it built. A checkout elsewhere
-is `--packages DIR`. A gitignored `orchard.local.toml` may hold your board and
-that choice:
+| 症状 | 試すこと |
+| --- | --- |
+| iPad が見つからない | ロックを解除して「信頼」を選び直す。別の USB ポートやケーブルを使う。iTunes を閉じる |
+| WSL の環境を作れない | Windows を再起動する。BIOS/UEFI で仮想化（VT-x / AMD-V）を有効にする |
+| DFU モードの後で止まる | iPad をパソコン本体の USB-A ポートに直接つなぎ、もう一度試す |
+| 動きがカクカクする | iPad のターミナルで `omarchy-tablet-health` を実行し、「描画」の行を見る |
 
-```toml
-device = "j71b"
-# packages = "../somewhere/packages"   # another checkout; false: published packages only
-```
+詳しい説明は [Windows と iPad の手順書](tools/iPad-ja.md)、それ以外の問題は[トラブル対処（英語）](docs/troubleshooting.md)にあります。
 
-`orchard.toml` (its `[release]` table) makes this checkout an orchard distribution:
+## Mac・Linux でインストールする
+
+ターミナルで次を実行します。
 
 ```sh
-orchard build        # every component that changed, then a release in out/releases/dev-DATE-TIME
-orchard run          # build, then start that release's recovery on the attached iPad, from RAM
-orchard install      # install the last build
-../orchard/bin/orchard python -m unittest discover -s tests   # in an orchard checkout's Python environment
+curl -fsSL https://github.com/OrchardLinux/omarchy-a/releases/latest/download/install.sh | sh
 ```
 
-`orchard build` runs `tools/build.py`, which keeps each component (desktop,
-base, artwork, …) in `out/components/` and rebuilds it only when its files
-change; orchard brings the static tools the root carries.
-[BUILD.md](BUILD.md) describes the steps one by one.
+## どの版が入る？
 
-RAM experiments and device bring-up happen in orchard itself, with its
-[examples](https://github.com/OrchardLinux/orchard/tree/main/examples) and
-[bring-up guide](https://github.com/OrchardLinux/orchard/blob/main/docs/device-bring-up.md).
+上の手順で入るのは、どれも**公式版の Omarchy A** です。日本語の初期設定、新しいアイコン、ファイアウォールなど、このフォークの変更を使うには、自分でビルドした版を入れます。
 
-## More than an installer
+1. [GitHub CLI](https://cli.github.com/) を入れ、`gh auth login` でログインします。このリポジトリでビルドを実行できるアカウントが必要です。
+2. `Orchard.cmd` の「PC に取得」を押します。
+3. 終わったら「参照…」で `release.toml` を選び、「インストール」を押します。
 
-Hardware work before and after installation (recovery boot, device-tree capture, firmware preparation, RAM experiments, bringing up a new device) happens with [orchard](https://github.com/OrchardLinux/orchard) from a checkout; see its [device bring-up guide](https://github.com/OrchardLinux/orchard/blob/main/docs/device-bring-up.md).
+端末で「アップデート → Omarchy」を行うと、公式版に置き換わることがあります。
 
-## Troubleshooting
+## 公式版との違い
 
-See [Troubleshooting](docs/troubleshooting.md) for USB connectivity, diagnostics, and failed installations.
+- 画面とメニューの初期設定が日本語（設定 → 一般 → 言語で変更できます）
+- 明るい色のアイコン「Pop」
+- Windows からのインストール、お試し、データの保存と復元
+- 外からの接続を断るファイアウォール
+- 待機中の無駄な処理を減らし、電池と動作への負担を軽減
+- アプリストア（GNOME Software と Flathub）
+
+## 安全のために
+
+- **ストレージは暗号化されません。** 端末を手にした人は、中身を読み出せる可能性があります。大切な情報は入れないでください。
+- SSH は鍵を登録したパソコンだけが使えます。パスワードでは入れません。
+- パソコンに保存するバックアップは、決めたパスフレーズで暗号化されます。忘れると戻せません。
+- ポートを開ける方法は [firewall.nft](system/overlay/usr/lib/omarchy-a/firewall.nft) の冒頭にあります。
+
+## 対応機種
+
+<!-- supported:start -->
+
+**対象チップ:** Apple A5〜A13（インストール確認済み: A5、A6、A7、A8、A8X、A9、A9X、A10、A10X、A11、A12、MSM8974 Pro、MT8127）
+
+**インストールして動いた機種:** iPad mini 1、iPhone 4s、iPhone 5、iPad Air、iPad mini 2、iPad mini 3、iPhone 5s、iPad mini 4、iPhone 6、iPhone 6 Plus、iPod touch 6、iPad Air 2、iPad 5、iPhone 6s、iPhone 6s Plus、iPhone SE、iPad Pro 12.9-inch、iPad Pro 9.7-inch、iPad 6、iPad 7、iPhone 7、iPhone 7 Plus、Apple TV 4K (1st generation)、iPad Pro (10.5-inch)、iPad Pro 2 (12.9-inch)、iPhone 8、iPhone 8 Plus、iPhone X、iPad 8、iPad mini 5、iPhone XR、iPhone XS、iPhone XS Max、Galaxy S5 (SM-G900F)、Fire TV Stick (2nd generation)
+
+**GPU で滑らかに描画できる機種:** iPad mini 1、iPhone 4s、iPhone 5、iPad mini 4、iPhone 6、iPod touch 6、iPad 5、iPhone 6s、iPhone 6s Plus、iPhone SE、iPad Pro 9.7-inch、iPad 6、iPad 7、iPhone 7、iPhone 7 Plus、iPad Pro (10.5-inch)、iPad Pro 2 (12.9-inch)、iPhone 8、iPhone 8 Plus、iPad 8、iPhone XR、iPhone XS Max、Galaxy S5 (SM-G900F)、Fire TV Stick (2nd generation)
+
+<!-- supported:end -->
+
+機種ごとの詳しい状況は、公式の[対応表（英語）](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md#does-my-device-work)で確認できます。
+
+## 開発する人へ
+
+| 知りたいこと | 場所 |
+| --- | --- |
+| ビルドの方法 | [BUILD.md](BUILD.md) |
+| 起動とインストールの仕組み | [docs/how-it-works.md](docs/how-it-works.md) |
+| 変更するときの決まり | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| 変更の履歴 | [CHANGELOG.md](CHANGELOG.md) |
+
+iPad がなくても、エミュレーターで画面を確認できます。
+
+```sh
+sudo tools/emulate-desktop.sh
+```
+
+カーネルや機種への対応は、公式の [orchard](https://github.com/OrchardLinux/orchard) で開発されています。公式の開発を応援する場合は、[Henrik Klee さんへ寄付](https://buymeacoffee.com/henrikklee)できます。
+
+ライセンスは [LICENSE](LICENSE) と [NOTICE](NOTICE) を参照してください。

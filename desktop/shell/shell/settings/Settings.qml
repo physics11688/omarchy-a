@@ -69,7 +69,7 @@ Item {
   readonly property var values: ({
     "page:datetime": timezone,
     "appearance.theme": Model.displayName(themeName.text.trim()) || "Unknown",
-    "appearance.icons": Model.displayName(iconsName.text.trim() || "papercraft"),
+    "appearance.icons": Model.displayName(iconsName.text.trim() || "pop"),
     "appearance.font": appearance.font || "",
     "appearance.background": appearance.background || ""
   })

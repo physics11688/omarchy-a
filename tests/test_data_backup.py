@@ -95,6 +95,38 @@ class DataBackup(unittest.TestCase):
         self.assertNotIn('backup.tar.zst', names)
         self.run_in(self.old, 'backup', str(target), status=1)
 
+    @unittest.skipUnless(shutil.which('gpg'), 'needs gpg')
+    def test_an_encrypted_backup_opens_with_its_passphrase_only(self):
+        self.fill()
+        target = self.old / 'saved.tar.zst.gpg'
+
+        def run(home, *args, words, status=0):
+            read, write = os.pipe()
+            os.write(write, words.encode() + b'\n')
+            os.close(write)
+            env = {'HOME': str(home), 'PATH': f'{self.bin}:{os.environ["PATH"]}', 'LOG': str(self.tmp / 'log'),
+                   'XDG_RUNTIME_DIR': str(self.tmp), 'OMARCHY_DATA_PASSPHRASE_FD': str(read)}
+            ran = subprocess.run([COMMAND, *args], env=env, capture_output=True, timeout=60, pass_fds=[read])
+            os.close(read)
+            self.assertEqual(ran.returncode, status, ran.stderr.decode())
+
+        run(self.old, 'backup', str(target), words='short', status=1)
+        self.assertFalse(target.exists())
+        run(self.old, 'backup', str(target), words='正しい horse battery')
+        self.assertNotIn(b'photo', target.read_bytes())
+        self.assertFalse((self.old / '.gnupg').exists())
+        before = sorted(self.new.rglob('*'))
+        run(self.new, 'restore', str(target), words='wrong horse battery', status=1)
+        self.assertEqual(sorted(self.new.rglob('*')), before)
+        data = bytearray(target.read_bytes())
+        data[len(data) // 2] ^= 1
+        damaged = self.tmp / 'damaged.tar.zst.gpg'
+        damaged.write_bytes(data)
+        run(self.new, 'restore', str(damaged), words='正しい horse battery', status=1)
+        self.assertEqual(sorted(self.new.rglob('*')), before)
+        run(self.new, 'restore', str(target), words='正しい horse battery')
+        self.assertEqual((self.new / '写真/夏 1.txt').read_text(), 'photo')
+
     def test_apps_installs_what_is_missing_and_names_the_rest(self):
         archive = self.run_in(self.old, 'backup', '-').stdout
         self.run_in(self.new, 'restore', '-', input=archive)

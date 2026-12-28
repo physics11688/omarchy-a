@@ -1,0 +1,47 @@
+#!/bin/bash
+# desktop/pop-tiles ICONS: complete ICONS/pop from ICONS/papercraft.
+#
+# Pop has drawings of its own for the tablet's apps (desktop/generate-pop-icons.py).
+# Every other app gets Papercraft's drawing on a tile of the same shape, in a
+# color picked by its name, so that a page of icons is one set. A mark that the
+# panels draw inside something else (*-logo) stays as it is.
+set -euo pipefail
+(($# == 1)) || { echo 'Usage: desktop/pop-tiles ICONS' >&2; exit 2; }
+icons=$1
+colors=('#5ad1ff #2f7bff' '#ff8fb1 #ff4d6d' '#ffd95a #ff9f1c' '#6ff0c0 #12b886' '#c79bff #7a3cff' '#ff9a76 #ff4d5a' '#7de3f4 #1aa0c8' '#ffa6e0 #d64bff')
+for source in "$icons"/papercraft/*.svg "$icons"/papercraft/*.svg.tpl; do
+  [[ -f $source ]] || continue
+  file=${source##*/} name=${source##*/}
+  name=${name%.tpl} name=${name%.svg}
+  target=$icons/pop/$file
+  [[ ! -e $icons/pop/$name.svg && ! -e $icons/pop/$name.svg.tpl ]] || continue
+  if [[ $name == *-logo || $name == *-logo-* ]]; then cp -L "$source" "$target"; continue; fi
+  number=0
+  for ((i = 0; i < ${#name}; i++)); do printf -v code '%d' "'${name:i:1}"; number=$(((number * 31 + code) % 9973)); done
+  read -r top bottom <<< "${colors[number % ${#colors[@]}]}"
+  # Its own <svg ...> goes: Qt draws no <svg> inside another. The drawing is
+  # moved from its viewBox into the middle of the tile. One that has no viewBox,
+  # or starts otherwise, is taken as it is.
+  awk -v top="$top" -v bottom="$bottom" '
+    { text = text $0 "\n" }
+    END {
+      if (!match(text, /<svg[^>]*>/)) { printf "%s", text; exit }
+      head = substr(text, RSTART, RLENGTH); body = substr(text, RSTART + RLENGTH)
+      if (!match(head, /viewBox="[^"]*"/) || !sub(/<\/svg>[ \n]*$/, "", body)) { printf "%s", text; exit }
+      # The mark in white, its shadow in a dark ink: Papercraft takes both
+      # from the theme, where a blue mark was lost on a green tile.
+      gsub(/\{\{ icon_main(_end)? \}\}/, "#ffffff", body); gsub(/\{\{ icon_(shadow|body|ink) \}\}/, "#2b2350", body)
+      gsub(/\{\{ icon_edge \}\}/, "#5a4d99", body)
+      split(substr(head, RSTART + 9, RLENGTH - 10), box, /[ ,]+/)
+      # What the drawing takes from its <svg>: a fill, a stroke, namespaces.
+      gsub(/[ \n](width|height|viewBox|xmlns)="[^"]*"/, "", head); sub(/^<svg/, "", head); sub(/>$/, "", head)
+      size = 330 / (box[3] > box[4] ? box[3] : box[4])
+      printf "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\">\n"
+      printf "<defs><linearGradient id=\"pop-tile\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop stop-color=\"%s\"/><stop offset=\"1\" stop-color=\"%s\"/></linearGradient></defs>\n", top, bottom
+      printf "<rect x=\"32\" y=\"44\" width=\"448\" height=\"448\" rx=\"116\" fill=\"#2b2350\" opacity=\".28\"/>\n"
+      printf "<rect x=\"32\" y=\"28\" width=\"448\" height=\"448\" rx=\"116\" fill=\"url(#pop-tile)\"/>\n"
+      printf "<path d=\"M148 28H364A116 116 0 0 1 480 144V170C400 236 150 250 32 196V144A116 116 0 0 1 148 28Z\" fill=\"#ffffff\" opacity=\".16\"/>\n"
+      printf "<g transform=\"translate(256 252) scale(%.5f) translate(%.5f %.5f)\"><g%s>", size, -(box[1] + box[3] / 2), -(box[2] + box[4] / 2), head
+      printf "%s</g></g>\n</svg>\n", body
+    }' "$source" > "$target"
+done

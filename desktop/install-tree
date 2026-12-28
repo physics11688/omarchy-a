@@ -63,18 +63,21 @@ find "$omarchy/shell" -name '*.qml' -exec sed -i.orig -E 's/^(import QtQuick)( a
 find "$omarchy/shell" -name '*.qml.orig' -exec rm {} +
 # Upstream's command texts at the pin, in each of its languages: the commands
 # above print them through omarchy-i18n, which shows the bare key for a text
-# its catalogs lack. English is upstream's with ours over it, where the
-# tablet words a text its own way. The shell's own texts (shell.json) stay ours.
-for catalog in "$upstream"/default/i18n/*/cli.json; do
-  language=${catalog%/cli.json}
-  language=${language##*/}
-  if [[ $language == en ]]; then
-    jq -s '.[0] * .[1]' "$catalog" "$shell/default/i18n/en/cli.json" > "$omarchy/default/i18n/en/cli.json.new"
-    put "$omarchy/default/i18n/en/cli.json.new" "$omarchy/default/i18n/en/cli.json"
-    rm "$omarchy/default/i18n/en/cli.json.new"
-  else
-    put "$catalog" "$omarchy/default/i18n/$language/cli.json"
-  fi
+# its catalogs lack. Ours goes over upstream's where the tablet words a text its
+# own way or has texts of its own. The shell's own English (shell.json) is ours
+# alone: it names every text there is. A text without a translation shows in
+# English. menu.json and keybindings.json are translations only.
+for catalog in "$upstream"/default/i18n/*/*.json; do
+  file=${catalog##*/} language=${catalog%/*} language=${language##*/}
+  case $language/$file in
+    en/cli.json) ;;
+    en/*) continue ;;
+  esac
+  ours=$shell/default/i18n/$language/$file target=$omarchy/default/i18n/$language/$file
+  mkdir -p "${target%/*}"
+  if [[ -f $ours ]]; then jq -s '.[0] * .[1]' "$catalog" "$ours" > "$target.new"; else cp "$catalog" "$target.new"; fi
+  put "$target.new" "$target"
+  rm "$target.new"
 done
 # Upstream's browser policy helper and what it installs, at the pin: Install >
 # Browser, the browser extensions and the theme's browser colour source it.
@@ -120,7 +123,7 @@ put "$shell/fastfetch/about-compact.txt" "$omarchy/logo.txt"
 # Upstream's themes at the pin. Tokyo Night is the tablet's first theme
 # (upstream's own default is Jade Horse); a user's own choice is kept.
 cp -RP "$upstream/themes" "$omarchy/themes"
-# Upstream's app icon sets (Papercraft, the default; Arcade; Original).
+# Upstream's app icon sets (Papercraft; Arcade; Original).
 cp -RP "$upstream/icons" "$omarchy/icons"
 # Upstream's glassy-bar toggle: labwc never reads it, but omarchy-bar puts it
 # where Hyprland would, and refuses the Glassy background without it.
@@ -139,6 +142,9 @@ put "$config/mimeapps.list" "$root/etc/xdg/mimeapps.list"
 for set in "$omarchy"/icons/*/; do
   if [[ -f $set/btop.svg.tpl && ! -e $set/omactivity.svg.tpl ]]; then ln -s btop.svg.tpl "$set/omactivity.svg.tpl"; fi
 done
+
+# Pop, the default set: ours, with a tile around the drawings it lacks.
+"$here/pop-tiles" "$omarchy/icons"
 
 # The keyboard, its controller, the startup cursor helper, the power daemon,
 # the Bluetooth pairing helper, the rotation and auto-brightness daemons,
@@ -185,6 +191,7 @@ while read -r source name; do
 done <<EOF
 $shell/config/omarchy/shell.json .config/omarchy-ipad/shell.json
 $shell/labwc-rc.xml .config/labwc/rc.xml
+$config/language .config/omarchy/language
 $config/labwc-autostart .config/labwc/autostart
 $shell/foot/foot.ini .config/foot/foot.ini
 $shell/fastfetch/config.jsonc .config/fastfetch/config.jsonc
