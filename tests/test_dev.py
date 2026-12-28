@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import unittest
 
@@ -110,6 +111,20 @@ class Workflow(unittest.TestCase):
 
     def job(self, name):
         return re.search(r'^  ' + re.escape(name) + r':\n(.*?)(?=^  [\w-]+:\n|\Z)', self.text, re.M | re.S).group(1)
+
+    def test_windows_preview_on_main_does_not_release_the_upstream_changelog(self):
+        windows = (ROOT / 'tools/windows/Build-Orchard.ps1').read_text()
+        self.assertIn("$branch = 'main'", windows)
+        self.assertIn("'inputs[dev]=false'", windows)
+        release = self.job('orchard').split('- id: release', 1)[1].split('- id: version', 1)[0]
+        command = release.split('run: |', 1)[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / 'output'
+            subprocess.run(['bash', '-eo', 'pipefail', '-c', command], cwd=ROOT, check=True,
+                           env=dict(EVENT='workflow_dispatch', GITHUB_REF='refs/heads/main',
+                                    GITHUB_REPOSITORY='physics11688/omarchy-a',
+                                    GITHUB_OUTPUT=str(output), RUNNER_TEMP=tmp))
+            self.assertEqual(output.read_text().splitlines(), ['release=', 'kind='])
 
     def test_checked_hourly_and_decided_in_the_first_job(self):
         self.assertIn("    - cron: '23 * * * *'", self.text)

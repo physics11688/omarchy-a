@@ -88,7 +88,11 @@ if [[ -n $scope ]]; then
     echo "Flatpak is required to manage $desktop_file_name" >&2
     exit 1
   fi
-  app=$(sed -n 's/^X-Flatpak=//p' "$desktop_file" | head -1)
+  app=$(awk '
+    { sub(/\r$/, "") }
+    /^\[/ { entry = ($0 == "[Desktop Entry]") }
+    entry && /^X-Flatpak=/ { sub(/^X-Flatpak=/, ""); print; exit }
+  ' "$desktop_file")
   app=${app:-$desktop_name}
   if [[ ! $app =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]+$ ]]; then
     echo "Invalid Flatpak ID in $desktop_file_name" >&2

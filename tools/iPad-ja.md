@@ -2,7 +2,7 @@
 
 ## Windows から修正版をビルドする
 
-ビルドだけなら Pi は不要です。Windows の PowerShell でこのブランチの `tools/windows` を開き、GitHub CLI でログインします。フォークの Actions が無効なら GitHub の Actions タブから有効にしてください。実行にはワークフローの起動権限が必要です。
+新規ビルドでは GitHub 上の `main` の最新版を使用します。PC 内だけの変更は含まれません。ビルドだけなら Pi は不要です。Windows の PowerShell でこのブランチの `tools/windows` を開き、GitHub CLI でログインします。フォークの Actions が無効なら GitHub の Actions タブから有効にしてください。実行にはワークフローの起動権限が必要です。
 
 ```powershell
 gh auth login

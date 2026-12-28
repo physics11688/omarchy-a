@@ -106,6 +106,16 @@ sha256sums=('abc'
         self.assertEqual(result.strip(), '--details=org.example.Editor')
         self.assertTrue((apps / 'org.example.Editor-extra.desktop').is_symlink())
 
+    def test_crlf_export_uses_only_the_main_entry(self):
+        self.export_app()
+        (self.home / 'real.desktop').write_bytes(
+            b'[Other]\r\nX-Flatpak=org.wrong.Id\r\n'
+            b'[Desktop Entry]\r\nX-Flatpak=org.example.Editor\r\n')
+        self.fake('flatpak', 'test "$*" = "info --user org.example.Editor"')
+        self.fake('gnome-software', 'echo "$@"')
+        result = self.shell(SHELL / 'bin/omarchy-remove-launcher-entry', 'org.example.Editor-extra')
+        self.assertEqual(result.strip(), '--details=org.example.Editor')
+
     def test_failed_lookup_stops_before_unscoped_retry(self):
         apps = self.export_app()
         self.fake('flatpak', 'echo "$@" >&2; exit 7')

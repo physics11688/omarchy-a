@@ -14,6 +14,13 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- Windows builds now follow main. A manual preview on this fork does not
+  publish a numbered release from the upstream changelog.
+- Touch stays on the built-in Unknown panel when HDMI is attached. An
+  incomplete input device no longer interferes with other touchscreens.
+- The launcher reads Flatpak IDs from the main desktop entry with either
+  line ending. The video check clears its error tooltip after a retry.
+
 - Power settings list the available profiles and highlight the active one
   even when the system uses mawk.
 

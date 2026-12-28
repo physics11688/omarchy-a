@@ -6,7 +6,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = 'physics11688/omarchy-a'
-$branch = 'fix/shell-recovery'
+$branch = 'main'
+$resuming = $PSBoundParameters.ContainsKey('RunId')
 $gh = (Get-Command gh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 function Invoke-OrchardGitHub {
     & $gh @args
@@ -20,9 +21,11 @@ if (!$RunId) {
 Write-Host "https://github.com/$repo/actions/runs/$RunId"
 Write-Host "Resume with -RunId $RunId"
 $info = Invoke-OrchardGitHub api --hostname github.com "repos/$repo/actions/runs/$RunId" | ConvertFrom-Json
-if ($info.head_branch -cne $branch -or $info.event -ne 'workflow_dispatch' -or $info.path -ne '.github/workflows/build.yml') {
+$legacyRun = $resuming -and $info.head_branch -ceq 'fix/shell-recovery'
+if ((!$legacyRun -and $info.head_branch -cne $branch) -or $info.event -ne 'workflow_dispatch' -or $info.path -ne '.github/workflows/build.yml') {
     throw 'Unexpected workflow, event or branch.'
 }
+if ($legacyRun) { Write-Warning 'Resuming a pre-merge build from fix/shell-recovery.' }
 Write-Host "Commit $($info.head_sha)"
 if ($info.status -ne 'completed') {
     Invoke-OrchardGitHub run watch $RunId -R "github.com/$repo" --interval 20 --exit-status

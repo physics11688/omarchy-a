@@ -52,3 +52,24 @@ assert.equal(tick, null);
 assert.deepEqual(Object.keys(video.handlers), []);
 assert.deepEqual(Object.keys(doc.handlers), []);
 console.log("Playback interval, resets, optional background and cleanup passed");
+
+// A retry on the same tab must clear both the error badge and tooltip.
+(async () => {
+  let click, badge, title;
+  const manifest = JSON.parse(file("manifest.json"));
+  const browser = {
+    runtime: {getManifest: () => manifest},
+    action: {
+      onClicked: {addListener: fn => { click = fn; }},
+      setBadgeText: args => { badge = args.text; },
+      setTitle: args => { title = args.title; }
+    },
+    scripting: {executeScript: async () => {}}
+  };
+  vm.runInNewContext(file("start.js"), {browser, URL});
+  await click({id: 1, url: "https://example.org"});
+  assert.equal(badge, "!");
+  await click({id: 1, url: "https://www.youtube.com/watch?v=test"});
+  assert.equal(badge, "");
+  assert.equal(title, manifest.action.default_title);
+})().catch(error => { console.error(error); process.exitCode = 1; });

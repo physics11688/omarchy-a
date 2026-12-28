@@ -49,6 +49,19 @@ class TouchOutput(unittest.TestCase):
                               '  <touch deviceName="iPad7,5 Touchscreen" mapToOutput="Unknown-1" '
                               'mouseEmulation="no" />\n</labwc_config>\n')
 
+    def test_unknown_ipad_panel_beats_hdmi_but_not_dsi(self):
+        connectors = {'card0-HDMI-A-1': 'connected', 'card0-Unknown-1': 'connected'}
+        inputs = [('Touch', '2')]
+        self.assertIn('mapToOutput="Unknown-1"', self.run_script(connectors, inputs))
+        connectors['card0-DSI-1'] = 'connected'
+        self.assertIn('mapToOutput="DSI-1"', self.run_script(connectors, inputs))
+
+    def test_bad_input_does_not_break_next_touchscreen(self):
+        xml = self.run_script({'card0-DSI-1': 'connected'},
+                              [('Incomplete', ''), ('Bad', 'xyz'), ('Touch', '0 2')])
+        self.assertIn('deviceName="Touch"', xml)
+        self.assertEqual(xml.count('<touch '), 1)
+
     def test_internal_panel_beats_external_on_same_card(self):
         for panel in ('eDP-1', 'DSI-1', 'LVDS-1'):
             xml = self.run_script({'card0-DP-1': 'connected', 'card0-' + panel: 'connected'},
