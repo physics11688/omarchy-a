@@ -41,6 +41,10 @@
       "@omafox": {
         "installation_mode": "normal_installed",
         "install_url": "file:///usr/lib/firefox/distribution/extensions/@omafox.xpi"
+      },
+      "langpack-ja@firefox.mozilla.org": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///usr/lib/firefox/browser/extensions/langpack-ja@firefox.mozilla.org.xpi"
       }
     },
     "Preferences": {

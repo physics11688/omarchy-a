@@ -36,7 +36,7 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: root.mark
-    fontSize: Style.font.caption
+    fontSize: Style.font.body
     horizontalMargin: 8
     tooltipText: Commons.I18n.t("bar.inputMethod")
     onPressed: function(button) {
