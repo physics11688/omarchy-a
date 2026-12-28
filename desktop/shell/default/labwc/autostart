@@ -33,6 +33,13 @@ printf '0\n' > "$XDG_RUNTIME_DIR/omarchy-keyboard-visible"
 # Truncating here destroyed the last diagnostics on compositor restart.
 "$OMARCHY_PATH/bin/omarchy-launch-shell" &
 
+# Japanese, Korean or Chinese typing, where it is set up (omarchy-setup-input).
+( sleep 5; nice -n 5 "$OMARCHY_PATH/bin/omarchy-setup-input" start ) &
+
+# What the login left for later so as not to keep the desktop waiting, once the
+# desktop is drawn and with what the processor has to spare.
+( sleep 20; OMARCHY_MIGRATE_LOCK_WAIT=0 nice -n 19 omarchy-migrate 2>&1 | logger -t omarchy-migrate ) &
+
 # Removable storage mounts for the user through udisks (no programs run from
 # it; omarchy-powerd keeps new USB devices off while the screen is locked).
 # Skip on peripheral-only boards without a USB host controller, and where the

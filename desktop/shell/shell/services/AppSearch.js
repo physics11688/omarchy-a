@@ -94,7 +94,9 @@ function fuzzyScore(entry, query) {
   return 4000 - name.length
 }
 
-function sortedEntries(values, query, hiddenCallback) {
+// nameCallback, when given, is the name shown (in the display language); a
+// search finds an app by it as well as by the entry's own names.
+function sortedEntries(values, query, hiddenCallback, nameCallback) {
   var q = String(query || "").trim()
   var rows = []
 
@@ -102,9 +104,13 @@ function sortedEntries(values, query, hiddenCallback) {
     var entry = values[i]
     if (!entry || entry.noDisplay) continue
     if (hiddenCallback && hiddenCallback(entry)) continue
-    var name = entryName(entry)
+    var name = (nameCallback && nameCallback(entry)) || entryName(entry)
     if (!name) continue
     var score = fuzzyScore(entry, q)
+    if (q && name !== entryName(entry)) {
+      var at = name.toLowerCase().indexOf(q.toLowerCase())
+      if (at >= 0) score = Math.max(score, at === 0 ? 10000 - name.length : 8000 - at * 10 - name.length)
+    }
     if (score < 0) continue
     rows.push({ entry: entry, score: score, key: entrySortKey(entry), name: name.toLowerCase() })
   }

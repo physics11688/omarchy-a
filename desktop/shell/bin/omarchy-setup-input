@@ -1,0 +1,86 @@
+#!/bin/bash
+
+# omarchy:summary=Set up Japanese, Korean or Chinese typing
+# omarchy:args=[mozc|hangul|pinyin|chewing|cangjie5|off|start]
+# omarchy:examples=omarchy setup input | omarchy setup input mozc
+# omarchy:requires-sudo=true
+
+# Upstream's own asks Hyprland for the keyboards and keeps a Python reader
+# running; this one leaves both out. Without an argument the method is the one
+# of the display language. `start` is the login's: it starts Fcitx when a
+# method is set up, and is silent when there is none.
+
+set -euo pipefail
+
+method=${1:-}
+if [[ -z $method ]]; then
+  case $(cat "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language" 2>/dev/null || true) in
+    ko*) method=hangul ;;
+    zh-TW*) method=chewing ;;
+    zh*) method=pinyin ;;
+    *) method=mozc ;;
+  esac
+fi
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5
+profile=$config/profile
+
+start() {
+  command -v fcitx5 >/dev/null && [[ -s $profile ]] || return 1
+  grep -E '^Name=' "$profile" | grep -vE '^Name=(keyboard-|Default$|$)' >/dev/null || return 1
+  # Tools of other desktops, and X11's side of it, stay unloaded: Wayland's
+  # text-input reaches the apps, and the bar shows the method.
+  fcitx5 -d "$@" --disable=xim,xcb,ibusfrontend,kimpanel,clipboard,quickphrase,unicode,spell,emoji,imselector >/dev/null 2>&1
+}
+
+case $method in
+  start)
+    start || true
+    exit
+    ;;
+  off)
+    if pidof fcitx5 >/dev/null; then fcitx5-remote -e || true; fi
+    # Fcitx saves its profile as it ends.
+    for ((i = 0; i < 30; i++)); do pidof fcitx5 >/dev/null || break; sleep 0.1; done
+    rm -f "$profile"
+    echo "Typing uses the keyboard alone."
+    exit
+    ;;
+  mozc) package=fcitx5-mozc ;;
+  hangul) package=fcitx5-hangul ;;
+  pinyin) package=fcitx5-chinese-addons ;;
+  chewing) package=fcitx5-chewing ;;
+  cangjie5) package=fcitx5-table-extra ;;
+  *)
+    echo "Usage: omarchy setup input [mozc|hangul|pinyin|chewing|cangjie5|off]" >&2
+    exit 1
+    ;;
+esac
+
+omarchy-pkg-add "$package"
+if pidof fcitx5 >/dev/null; then
+  fcitx5-remote -e || true
+  for ((i = 0; i < 30; i++)); do pidof fcitx5 >/dev/null || break; sleep 0.1; done
+fi
+mkdir -p "$config"
+[[ ! -e $profile ]] || cp "$profile" "$profile.bak"
+cat >"$profile.new" <<PROFILE
+[Groups/0]
+Name=Default
+Default Layout=us
+DefaultIM=$method
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=$method
+Layout=
+
+[GroupOrder]
+0=Default
+PROFILE
+mv "$profile.new" "$profile"
+start -r || { echo "Fcitx did not start." >&2; exit 1; }
+echo "Ready. Tap A at the top right, or press Ctrl+Space, to switch."

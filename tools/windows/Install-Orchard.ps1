@@ -1,7 +1,9 @@
 ﻿# Omarchy A を Windows から直接インストール・起動する。
 # iPad との通信は Orchard（Linux 版）が WSL2 の中で行い、USB は usbipd-win が渡す。
 # 専用の WSL 環境 "Orchard" だけを使い、ほかのディストリビューションには触れない。
-#   .\Install-Orchard.ps1                          準備とインストール（公式版）
+#   .\Install-Orchard.ps1                          準備とインストール（この日本語版）
+#   .\Install-Orchard.ps1 -Official                公式版をインストール
+#   .\Install-Orchard.ps1 -Action Wifi             インストール済みの端末に Wi-Fi を登録
 #   .\Install-Orchard.ps1 -Manifest C:\...\release.toml  自分のビルドをインストール
 #   .\Install-Orchard.ps1 -Action Launch           インストール済みの端末を起動
 #   .\Install-Orchard.ps1 -Action Trial            iPad の中身を変えずに、PC 上のファイルに入れて試す
@@ -11,9 +13,10 @@
 #   .\Install-Orchard.ps1 -Action Check            状態の確認だけ（何も変更しない）
 [CmdletBinding()]
 param(
-    [ValidateSet('Install','Launch','Setup','Check','Backup','Restore','Trial','LaunchTrial')]
+    [ValidateSet('Install','Launch','Setup','Check','Backup','Restore','Trial','LaunchTrial','Wifi')]
     [string]$Action = 'Install',
     [string]$Manifest,
+    [switch]$Official,
     [ValidateSet('stable','edge')]
     [string]$Channel = 'stable',
     [string]$Backup,
@@ -25,6 +28,7 @@ $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { Write-Verbose 'No console' }
 $distro = 'Orchard'
+$repository = 'physics11688/omarchy-a'
 $image = 'Ubuntu-24.04'
 $minimumWsl = [version]'2.4.4'      # wsl --install --name
 $minimumUsbipd = [version]'4.2.0'   # usbipd policy
@@ -167,13 +171,13 @@ function Invoke-Linux([string]$script) {
 
 # The Orchard command line, checked against its release's checksums by its own
 # installer, replaced when a newer one is out.
-# omarchy-data travels with the backup: the system on the device may be one
+# What runs on the device travels with this script: the system there may be one
 # that does not have it yet.
-function Get-DataCommand {
-    foreach ($path in (Join-Path $PSScriptRoot 'omarchy-data'),(Join-Path $PSScriptRoot '../../desktop/shell/bin/omarchy-data')) {
+function Get-DeviceCommand([string]$name) {
+    foreach ($path in (Join-Path $PSScriptRoot $name),(Join-Path $PSScriptRoot "../../desktop/shell/bin/$name")) {
         if (Test-Path -LiteralPath $path) { return [IO.File]::ReadAllText((Resolve-Path -LiteralPath $path).ProviderPath).Replace("`r", '') }
     }
-    throw 'omarchy-data がありません。tools/windows のファイルを一式そろえてください。'
+    throw "$name がありません。tools/windows のファイルを一式そろえてください。"
 }
 
 function ConvertTo-Base64([string]$text) { return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text)) }
@@ -182,8 +186,90 @@ function Invoke-Data([string]$command, [string]$file) {
     $reach = ''
     if ($Address) { $reach = "--host $Address" }
     Set-KeepAwake $true
-    try { Invoke-Linux ($data.Replace('@SCRIPT@', (ConvertTo-Base64 (Get-DataCommand))).Replace('@FILE@', (ConvertTo-Base64 $file)).Replace('@REACH@', $reach).Replace('@COMMAND@', $command)) }
+    try { Invoke-Linux ($data.Replace('@SCRIPT@', (ConvertTo-Base64 (Get-DeviceCommand 'omarchy-data'))).Replace('@FILE@', (ConvertTo-Base64 $file)).Replace('@REACH@', $reach).Replace('@COMMAND@', $command)) }
     finally { Set-KeepAwake $false }
+}
+
+# The network is asked for before the long part, as Raspberry Pi Imager does.
+# Name and password go on in the environment of this process and of WSL
+# (WSLENV): never on a command line or in a file of this PC.
+function Read-Wifi {
+    $name = $env:OMARCHY_WIFI_NAME
+    $key = $env:OMARCHY_WIFI_KEY
+    if ($null -eq $name) {
+        $current = ''
+        foreach ($line in (Read-Program 'netsh.exe' @('wlan','show','interfaces')).Text -split '\r?\n') {
+            if ($line -match '^\s*SSID\s*:\s*(.+?)\s*$') { $current = $Matches[1]; break }
+        }
+        Write-Step '端末でつなぐ Wi-Fi（起動したら自動でつながります）'
+        $hint = '空欄なら後で設定'
+        if ($current) { $hint = "Enter で「$current」、- で後で設定" }
+        $name = Read-Host "Wi-Fi の名前（$hint）"
+        if (!$name) { $name = $current }
+        if ($name -eq '-') { $name = '' }
+        if ($name) {
+            $secret = Read-Host 'Wi-Fi のパスワード（ないときは空欄）' -AsSecureString
+            $key = (New-Object System.Net.NetworkCredential '', $secret).Password
+        }
+    }
+    if (!$name) { $env:OMARCHY_WIFI_NAME = ''; $env:OMARCHY_WIFI_KEY = ''; return $false }
+    $length = [Text.Encoding]::UTF8.GetByteCount($name)
+    if ($length -gt 32) { throw 'Wi-Fi の名前が長すぎます。' }
+    if ($key -and $key -notmatch '^([\x20-\x7e]{8,63}|[0-9a-fA-F]{64})\z') { throw 'Wi-Fi のパスワードは8〜63文字の半角英数字と記号です。' }
+    $env:OMARCHY_WIFI_NAME = $name
+    $env:OMARCHY_WIFI_KEY = $key
+    $env:WSLENV = (@($env:WSLENV -split ':' | Where-Object { $_ -and $_ -notlike 'OMARCHY_WIFI_*' }) + 'OMARCHY_WIFI_NAME','OMARCHY_WIFI_KEY') -join ':'
+    return $true
+}
+
+# Waits for the system on the cable, up to @WAIT@ seconds, then hands it the network.
+$wifi = @'
+set -uo pipefail
+export PATH="/root/.local/bin:$PATH"
+on_device() { orchard exec -- "$@"; }
+echo '端末が起動するのを待って Wi-Fi を登録します…'
+end=$((SECONDS + @WAIT@))
+until on_device true </dev/null >/dev/null 2>&1; do
+  if [ $SECONDS -ge $end ]; then
+    echo '端末に接続できず、Wi-Fi は未登録です。端末の画面で設定するか、起動後に「Wi-Fi を登録」を押してください。' >&2
+    exit 0
+  fi
+  sleep 5
+done
+script=$(mktemp)
+remote=
+trap 'rm -f "$script"; [ -z "$remote" ] || on_device rm -f "$remote" </dev/null >/dev/null 2>&1' EXIT
+echo @SCRIPT@ | base64 -d > "$script"
+remote=$(on_device mktemp /tmp/omarchy-wifi.XXXXXXXX </dev/null)
+[[ $remote =~ ^/tmp/omarchy-wifi\.[A-Za-z0-9]+$ ]] && orchard push "$script" "$remote" >/dev/null || { echo 'Wi-Fi を登録できませんでした。端末の画面で設定してください。' >&2; exit 0; }
+# The session on the screen, which saves it, may need a moment longer.
+for try in 1 2 3 4 5 6; do
+  if printf '%s\n%s\n' "$OMARCHY_WIFI_NAME" "$OMARCHY_WIFI_KEY" | on_device bash "$remote" -; then
+    echo 'Wi-Fi を登録しました。'
+    exit 0
+  fi
+  sleep 10
+done
+echo 'Wi-Fi を登録できませんでした。端末の画面で設定してください。' >&2
+'@
+
+function Send-Wifi([int]$wait) {
+    try { Invoke-Linux ($wifi.Replace('@SCRIPT@', (ConvertTo-Base64 (Get-DeviceCommand 'omarchy-wifi-add'))).Replace('@WAIT@', "$wait")) }
+    finally { $env:OMARCHY_WIFI_NAME = ''; $env:OMARCHY_WIFI_KEY = '' }
+}
+
+# This fork's newest build, by the address of its index; its name is checked
+# before it becomes part of a command.
+function Get-Source {
+    if ($Official) { return "omarchy-a --channel $Channel" }
+    $address = "https://github.com/$repository/releases/download"
+    try { $latest = Invoke-RestMethod -UseBasicParsing -Uri "$address/dev/latest.json" }
+    catch { throw "この日本語版のビルドを取得できませんでした。ネット接続を確認するか、-Official で公式版を入れてください。（$($_.Exception.Message)）" }
+    if ($latest -is [byte[]]) { $latest = [Text.Encoding]::UTF8.GetString($latest) }
+    if ($latest -is [string]) { $latest = $latest | ConvertFrom-Json }
+    if ($latest.name -notmatch '^dev-[0-9]{8}\.[0-9]{4}\z') { throw 'ビルドの情報を読み取れませんでした。' }
+    Write-Host "日本語版 $($latest.name)"
+    return "$address/$($latest.name)/index.toml"
 }
 
 $data = @'
@@ -335,34 +421,48 @@ if ($Action -eq 'Restore') {
     Write-Host '戻しました。端末を再起動し、端末のターミナルで omarchy-data apps を実行するとアプリも入れ直せます。' -ForegroundColor Green
     return
 }
+if ($Action -eq 'Wifi') {
+    if (!(Read-Wifi)) { Write-Host '中止しました。'; return }
+    Write-Host '端末は Omarchy A を起動して USB でつないでおきます。'
+    Invoke-Linux 'export PATH="/root/.local/bin:$PATH"; orchard exec -- true </dev/null 2>/dev/null || { echo "端末のパスワードを入力してください（接続の許可を登録します）。"; orchard ssh-access; }'
+    Send-Wifi 60
+    return
+}
 if ($Action -eq 'Trial') {
+    $source = Get-Source
     Write-Step 'お試し: iPadOS とそのデータは変えず、この PC 上のファイルに入れます'
     Write-Host '- 使う間は USB でつないだままにします。表示や読み込みは本番のインストールより遅くなります。'
     Write-Host '- 途中で DFU モードへの操作が必要です。終わると iPad は元の iPadOS で起動します。'
     Write-Host '- SSH を許可するか聞かれたら「はい」にすると、あとでデータを本番に移せます。'
 }
 if ($Action -in 'Launch','LaunchTrial','Trial') {
-    $command = @{ Launch = 'orchard launch'; LaunchTrial = 'orchard launch --disk'; Trial = "orchard install omarchy-a --channel $Channel --disk" }[$Action]
+    $command = @{ Launch = 'orchard launch'; LaunchTrial = 'orchard launch --disk'; Trial = "orchard install $source --disk" }[$Action]
     if ($Action -ne 'Trial') { Write-Step '端末を起動します' }
     Set-KeepAwake $true
     try { Invoke-Linux ('export PATH="/root/.local/bin:$PATH"; exec ' + $command) } finally { Set-KeepAwake $false }
     return
 }
 
+if (!$Manifest) { $source = Get-Source }
+$wifiGiven = Read-Wifi
 Write-Step 'インストール'
 Write-Host '- iPad を USB-A → Lightning などのデータ対応ケーブルで PC に直接つなぎ、ロックを解除して「信頼」を選びます。'
 Write-Host '- 途中で DFU モードへの操作が必要です。画面の案内に従ってください。'
 Write-Host '- ノート PC は電源につなぎ、ふたを開けたままにしてください（実行中の自動スリープは止めます）。'
 Write-Warning '端末のデータが消えることがあります。必要なものは先にバックアップしてください（Omarchy A のデータは -Action Backup で保存し、後で -Action Restore で戻せます）。'
 if ((Read-Host '続けるには INSTALL と入力') -cne 'INSTALL') { Write-Host '中止しました。端末は変更していません。'; return }
+# Wi-Fi goes to the new system over SSH on the cable: this PC's key must be let in.
+$access = ''
+if ($wifiGiven) { $access = ' --ssh' }
 Set-KeepAwake $true
 try {
   if ($Manifest) {
     $path = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Manifest))
-    Invoke-Linux ('set -eu; export PATH="/root/.local/bin:$PATH"; path=$(wslpath -u "$(echo ' + $path + ' | base64 -d)"); exec orchard install "$path"')
+    Invoke-Linux ('set -eu; export PATH="/root/.local/bin:$PATH"; path=$(wslpath -u "$(echo ' + $path + ' | base64 -d)"); exec orchard install "$path"' + $access)
   } else {
-    Invoke-Linux ('export PATH="/root/.local/bin:$PATH"; exec orchard install omarchy-a --channel ' + $Channel)
+    Invoke-Linux ('export PATH="/root/.local/bin:$PATH"; exec orchard install ' + $source + $access)
   }
+  if ($wifiGiven) { Send-Wifi 420 }
 } finally { Set-KeepAwake $false }
 Write-Host ''
 Write-Host '完了しました。完全に電源を切った後は、PC につないで -Action Launch で起動します。' -ForegroundColor Green

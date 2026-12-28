@@ -43,6 +43,14 @@ class Migrate(unittest.TestCase):
         self.assertEqual((self.home / 'ran').read_text(), '100.sh\n200.sh\n')
         self.assertEqual(self.migrate('--pending').returncode, 1)
 
+    def test_the_login_leaves_what_can_wait_for_later(self):
+        (self.omarchy / 'migrations/150.sh').write_text('# omarchy:after-desktop=true\necho 150.sh >> "$HOME/ran"\n')
+        self.assertEqual(self.migrate('--before-desktop').returncode, 0)
+        self.assertEqual((self.home / 'ran').read_text(), '100.sh\n200.sh\n')
+        self.assertEqual(self.migrate('--pending').stdout, '150.sh\n')
+        self.assertEqual(self.migrate().returncode, 0)
+        self.assertEqual((self.home / 'ran').read_text(), '100.sh\n200.sh\n150.sh\n')
+
     def test_a_failing_migration_stops_and_is_tried_again(self):
         (self.omarchy / 'migrations/150.sh').write_text('false\n')
         self.assertNotEqual(self.migrate().returncode, 0)

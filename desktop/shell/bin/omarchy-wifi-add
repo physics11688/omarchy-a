@@ -1,0 +1,66 @@
+#!/bin/bash
+
+# omarchy:summary=Save a Wi-Fi network to join by itself, also one that is not in range yet
+# omarchy:args=[<network name>] (asks for the password; "-" reads name and password, one a line)
+# omarchy:examples=omarchy-wifi-add "Home Wi-Fi"
+
+# The Windows installer sends what was typed before the installation through
+# "-" over the cable. The password is never an argument: those are visible to
+# every program on the system.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+fail() { echo "$*" >&2; exit 1; }
+
+if [[ ${1:-} == --inside ]]; then
+  name=$(cat) key=${name#*$'\n'} name=${name%%$'\n'*}
+elif [[ ${1:-} == - ]]; then
+  IFS= read -r name || true
+  IFS= read -r key || true
+elif (( $# == 1 )); then
+  name=$1
+  read -rsp 'Password (empty: none): ' key < /dev/tty
+  echo
+else
+  fail 'Usage: omarchy-wifi-add <network name> | -'
+fi
+# What 802.11 and WPA allow: 1-32 bytes, and 8-63 characters or 64 hex digits.
+bytes=$(LC_ALL=C; printf '%s' "${#name}")
+(( bytes >= 1 && bytes <= 32 )) || fail 'The network name must have 1 to 32 bytes.'
+[[ -z $key || $key =~ ^[[:print:]]{8,63}$ || $key =~ ^[0-9A-Fa-f]{64}$ ]] || fail 'A Wi-Fi password has 8 to 63 characters.'
+
+# NetworkManager lets the person at the tablet save networks, not a login over
+# the cable. The tablet user's own service manager belongs to the session on
+# the screen, so the command goes there.
+if [[ ${1:-} != --inside && -n ${SSH_CONNECTION:-} ]]; then
+  export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$UID}
+  printf '%s\n%s' "$name" "$key" | systemd-run --user --quiet --collect --wait --pipe -- /bin/bash "$(realpath -- "$0")" --inside
+  exit
+fi
+
+# WPA3 only, where the scan says so; else what WPA2 and mixed networks take.
+security=()
+if [[ -n $key ]]; then
+  management=wpa-psk
+  found=$(nmcli --terse --escape no --fields SECURITY,SSID device wifi list --rescan no 2>/dev/null | grep -F -- ":$name" || true)
+  [[ $found != WPA3:* ]] || management=sae
+  security=(wifi-sec.key-mgmt "$management")
+fi
+# The same name again is a new password, not a second network.
+while IFS=: read -r uuid type; do
+  [[ $type == 802-11-wireless ]] || continue
+  # A hotspot the tablet makes itself may have the name too: it stays.
+  [[ $(nmcli --get-values 802-11-wireless.ssid,802-11-wireless.mode connection show "$uuid" 2>/dev/null) != "$name"$'\n'infrastructure ]] ||
+    nmcli --wait 5 connection delete "$uuid" >/dev/null
+done < <(nmcli --terse --fields UUID,TYPE connection show)
+
+uuid=$(cat /proc/sys/kernel/random/uuid)
+nmcli connection add type wifi con-name "$name" ssid "$name" connection.uuid "$uuid" \
+  connection.autoconnect yes "${security[@]}" >/dev/null
+if [[ -n $key ]]; then
+  # The editor reads the password from its input.
+  printf 'set 802-11-wireless-security.psk %s\nsave persistent\nquit\n' "$key" | nmcli connection edit "$uuid" >/dev/null
+  [[ $(nmcli --show-secrets --get-values 802-11-wireless-security.psk --escape no connection show "$uuid") == "$key" ]] ||
+    { nmcli connection delete "$uuid" >/dev/null; fail 'The password could not be saved.'; }
+fi
+echo "Saved: $name"
+nmcli --wait 25 connection up "$uuid" >/dev/null 2>&1 && echo 'Connected.' || echo 'It joins by itself when the network is in range.'

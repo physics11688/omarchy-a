@@ -14,8 +14,9 @@
         Invoke-WebRequest -UseBasicParsing -Uri "$base/$file" -OutFile "$target.new"
         Move-Item -Force -LiteralPath "$target.new" -Destination $target
     }
-    $data = 'https://raw.githubusercontent.com/physics11688/omarchy-a/main/desktop/shell/bin/omarchy-data'
-    Invoke-WebRequest -UseBasicParsing -Uri $data -OutFile (Join-Path $folder 'omarchy-data')
+    foreach ($file in 'omarchy-data','omarchy-wifi-add') {
+        Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/physics11688/omarchy-a/main/desktop/shell/bin/$file" -OutFile (Join-Path $folder $file)
+    }
     Write-Host "Omarchy A tools: $folder (open Orchard.cmd there for the window)"
     # For this one process only: the default policy runs no script file at all.
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $folder 'Install-Orchard.ps1')

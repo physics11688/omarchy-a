@@ -31,7 +31,7 @@ console.log(JSON.stringify({narrow, pages: model.narrowPages(layout)}));
         # (SHELL-SPEC), and no overflow pages.
         self.assertEqual(ids['left'], ['omarchy.menu', 'omarchy.clock'])
         self.assertEqual(ids['center'], [])
-        self.assertEqual(ids['right'], ['omarchy.indicators', 'omarchy.audio', 'omarchy.bluetooth', 'omarchy.network',
+        self.assertEqual(ids['right'], ['omarchy.indicators', 'omarchy.input-method', 'omarchy.audio', 'omarchy.bluetooth', 'omarchy.network',
                                         'omarchy.monitor', 'omarchy.power'])
         self.assertEqual(narrow['pages'], 1)
         # Every icon stays on a phone's bar for now: nothing is hidden there.

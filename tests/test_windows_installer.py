@@ -78,10 +78,10 @@ class Installer(unittest.TestCase):
         file.write_text(text)
         file.chmod(0o755)
 
-    def run_installer(self, *args, answer='INSTALL\n'):
-        env = dict(os.environ, T=str(self.tmp), PATH=f'{self.tmp}/bin:{os.environ["PATH"]}', OS='Windows_NT',
+    def run_installer(self, *args, answer='INSTALL\n', script=WINDOWS / 'Install-Orchard.ps1', **extra):
+        env = dict({**os.environ, 'OMARCHY_WIFI_NAME': '', 'OMARCHY_WIFI_KEY': '', **extra}, T=str(self.tmp), PATH=f'{self.tmp}/bin:{os.environ["PATH"]}', OS='Windows_NT',
                    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT='1', POWERSHELL_TELEMETRY_OPTOUT='1')
-        command = [PWSH, '-NoProfile', '-File', str(WINDOWS / 'Install-Orchard.ps1'), *args]
+        command = [PWSH, '-NoProfile', '-File', str(script), *args]
         if isinstance(answer, str):
             ran = subprocess.run(command, env=env, input=answer, capture_output=True, text=True, timeout=90)
         else:
@@ -120,7 +120,7 @@ class Installer(unittest.TestCase):
 
     def test_a_new_pc_gets_everything_then_the_system(self):
         (self.tmp / 'wsl').write_text('2.5.7')
-        ran, calls = self.run_installer()
+        ran, calls = self.run_installer('-Official')
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         order = ['winget install --exact --id dorssel.usbipd-win',
                  'wsl --install --distribution Ubuntu-24.04 --name Orchard --no-launch',
@@ -157,11 +157,28 @@ class Installer(unittest.TestCase):
 
     def test_a_trial_leaves_the_devices_storage_alone(self):
         (self.tmp / 'wsl').write_text('2.5.7')
-        ran, calls = self.run_installer('-Action', 'Trial')
+        ran, calls = self.run_installer('-Action', 'Trial', '-Official')
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn('orchard [install] [omarchy-a] [--channel] [stable] [--disk]\n', calls)
         ran, calls = self.run_installer('-Action', 'LaunchTrial')
         self.assertIn('orchard [launch] [--disk]\n', calls)
+
+    def test_the_wifi_typed_before_is_on_the_new_system(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        (self.tmp / 'access').touch()
+        self.program('linux/nmcli', '#!/bin/bash\n')
+        key = 'p@ss "word" $1'
+        # The command itself is tried against NetworkManager elsewhere; here, what reaches it.
+        script = self.tmp / 'omarchy-wifi-add'
+        script.write_text('#!/bin/bash\n{ echo "$# $1"; cat; } > "$HOME/wifi"\n')
+        installer = self.tmp / 'Install-Orchard.ps1'
+        shutil.copy(WINDOWS / 'Install-Orchard.ps1', installer)
+        ran, calls = self.run_installer('-Official', script=installer, OMARCHY_WIFI_NAME='うちの Wi-Fi', OMARCHY_WIFI_KEY=key)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('[--channel] [stable] [--ssh]\n', calls)
+        self.assertEqual((self.tmp / 'device/wifi').read_text(), f'1 -\nうちの Wi-Fi\n{key}\n')
+        self.assertNotIn(key, calls)
+        self.assertNotIn(key, ran.stdout)
 
     def test_data_moves_from_one_install_to_the_next(self):
         (self.tmp / 'wsl').write_text('2.5.7')
@@ -202,7 +219,7 @@ class Installer(unittest.TestCase):
 
     def test_without_the_typed_word_the_device_is_left_alone(self):
         (self.tmp / 'wsl').write_text('2.5.7')
-        ran, calls = self.run_installer(answer='install\n')
+        ran, calls = self.run_installer('-Official', answer='install\n')
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertNotIn('orchard [install]', calls)
 

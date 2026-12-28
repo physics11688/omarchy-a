@@ -280,6 +280,12 @@ for video in /sys/class/video4linux/video*; do
   if [[ ${WLR_RENDERER:-} == gles2 ]]; then export MOZ_DISABLE_RDD_SANDBOX=1; fi
 done
 export PATH=/usr/local/bin:/usr/bin
+# The display language, for the programs that take it from here (Firefox:
+# omarchy-a.cfg); the session's locale stays C, which its scripts read.
+OMARCHY_LANGUAGE=
+IFS= read -r OMARCHY_LANGUAGE < "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language" || true
+[[ $OMARCHY_LANGUAGE =~ ^[a-z]{2,3}(-[A-Za-z]{2})?$ ]] || OMARCHY_LANGUAGE=en
+export OMARCHY_LANGUAGE
 # The Agents panel installs Claude, Codex and Grok through mise. As upstream's
 # graphical session, put mise's account-dispatch wrappers first and its shims
 # and user-installed programs last; the fixed base above keeps the session free
@@ -294,7 +300,7 @@ fi
 # What an update changed in the tablet user's own files (desktop/shell/migrations),
 # once each, before anything reads them; a plain `pacman -Syu` gets them here.
 # An update still running is left to finish: they run at the next login then.
-OMARCHY_MIGRATE_LOCK_WAIT=0 timeout 120 omarchy-migrate 2>&1 | logger -t omarchy-migrate || true
+OMARCHY_MIGRATE_LOCK_WAIT=0 timeout 120 omarchy-migrate --before-desktop 2>&1 | logger -t omarchy-migrate || true
 # greetd starts this session without /etc/profile.d/flatpak.sh. Include
 # exported launchers and icons before starting the shell and user services.
 if command -v flatpak >/dev/null; then

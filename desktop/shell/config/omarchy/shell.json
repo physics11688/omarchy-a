@@ -12,6 +12,7 @@
       "centerEnd": [],
       "right": [
         { "id": "omarchy.indicators", "items": ["Dnd", "StayAwake"] },
+        { "id": "omarchy.input-method" },
         { "id": "omarchy.audio" },
         { "id": "omarchy.bluetooth" },
         { "id": "omarchy.network" },

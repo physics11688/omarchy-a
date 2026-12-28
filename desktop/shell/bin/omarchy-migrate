@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Run pending Omarchy migrations.
-# omarchy:args=[--pending]
+# omarchy:args=[--pending | --before-desktop]
 
 # Upstream Omarchy's, for Omarchy A: a migration changes the tablet user's own
 # files once, after an update brought a release that needs it. omarchy-update
@@ -13,15 +13,23 @@
 set -euo pipefail
 
 mode="run"
+# The login waits for its migrations. One that says "omarchy:after-desktop=true"
+# changes nothing the desktop starts with: the login leaves it (--before-desktop)
+# and the session runs it once the desktop is up (default/labwc/autostart).
+before_desktop=0
 
 usage() {
-  echo "Usage: omarchy-migrate [--pending]"
+  echo "Usage: omarchy-migrate [--pending | --before-desktop]"
 }
 
 while (($#)); do
   case "$1" in
     --pending|--check)
       mode="pending"
+      shift
+      ;;
+    --before-desktop)
+      before_desktop=1
       shift
       ;;
     -h|--help)
@@ -99,6 +107,7 @@ while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue
 
   if [[ ! -f $marker ]]; then
+    if (( before_desktop )) && grep -q '^# omarchy:after-desktop=true$' "$file"; then continue; fi
     echo -e "\e[32m\nRunning migration (${name%.sh})\e[0m"
     OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&-
     mkdir -p "$(dirname "$marker")"

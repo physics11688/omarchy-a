@@ -14,6 +14,20 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- Japanese typing is there from the start: tap A at the top right, or press
+  Ctrl+Space, and it turns to あ. Setup > Keyboard > Input Methods failed
+  before; it now sets up the method of the display language, and
+  `omarchy-setup-input` takes Korean and Chinese ones too. Firefox and the
+  names of the built-in apps follow the display language.
+- The Windows installer asks for the Wi-Fi before the installation, and the
+  tablet joins it by itself afterwards. `omarchy-wifi-add` saves a network that
+  is not in range yet. The password is on no command line and in no file of
+  the PC.
+- The Windows installer installs this fork's newest build; `-Official`, or the
+  box in the window, installs the official one.
+- The first start and theme changes are much shorter: the app icons took one
+  program per icon and step (69 s in an emulator, now 6 s with the same
+  result), and a slow migration waits until the desktop is there.
 - The desktop starts in Japanese. Settings, the menu and the commands are
   translated, and Settings > General > Language changes it: the menu entry had
   no command behind it before. The lock screen's date follows the language.

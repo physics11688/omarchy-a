@@ -63,8 +63,12 @@ Item {
   // Other removals happen in place and the entry just drops out of the list.
   signal removalNeedsTerminal()
 
+  // The session's locale is C, so an entry's Name[ja] is not read: the
+  // catalogs carry the names of the apps that come with the system, under the
+  // name the entry has, and an entry named otherwise keeps its own.
   function entryName(entry) {
-    return AppSearch.entryName(entry)
+    var name = AppSearch.entryName(entry)
+    return name ? I18n.t("app." + name, name) : name
   }
 
   function entrySubtext(entry) {
@@ -85,7 +89,7 @@ Item {
 
   function searchEntries(query) {
     var values = DesktopEntries.applications.values || []
-    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
+    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) }, root.entryName)
   }
 
   function iconSource(icon) {

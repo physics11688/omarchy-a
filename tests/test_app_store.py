@@ -44,7 +44,7 @@ sha256sums=('abc'
 '''
         source = local_recipe(recipe, '2', '0' * 64)
         output = self.shell('-c', source + 'echo "${depends_aarch64[*]}"; echo "${depends_armv7h[*]}"')
-        self.assertEqual(output.splitlines(), ['mesa gnome-software flatpak xdg-desktop-portal-gtk', 'original'])
+        self.assertEqual(output.splitlines(), ['mesa gnome-software flatpak xdg-desktop-portal-gtk fcitx5-mozc firefox-i18n-ja', 'original'])
 
     def test_flathub_comes_with_flatpak_alone(self):
         # Arch's flatpak package owns this file: a second one in ours stopped

@@ -115,7 +115,7 @@ Item {
   function defaultRowsFor(app) {
     var m = root.omarchyMenu
     if (!m || !m.items || !app) return []
-    var name = String(root.appLibrary ? root.appLibrary.entryName(app) : "").toLowerCase()
+    var name = String(app.name || "").toLowerCase()
     var id = String(app.id || "").toLowerCase().replace(/\.desktop$/, "")
     var out = []
     for (var i = 0; i < m.itemOrder.length; i++) {

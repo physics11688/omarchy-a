@@ -6,6 +6,8 @@ echo "Build the coding agents' mise wrappers and lazy shims"
 # lazy tools. Do the same for every tablet user: /etc/skel cannot carry the
 # generated shims, so install-tree leaves this pending for a new user too.
 # omarchy:first-login=true
+# Two thirds of the first start's wait for the desktop were this.
+# omarchy:after-desktop=true
 if command -v mise >/dev/null 2>&1; then
   # A user who removed Omarchy's preinstall declarations keeps that choice;
   # the wrappers are still built, as they dispatch whichever CLI is installed.

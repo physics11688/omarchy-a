@@ -192,6 +192,7 @@ done <<EOF
 $shell/config/omarchy/shell.json .config/omarchy-ipad/shell.json
 $shell/labwc-rc.xml .config/labwc/rc.xml
 $config/language .config/omarchy/language
+$config/fcitx5-profile .config/fcitx5/profile
 $config/labwc-autostart .config/labwc/autostart
 $shell/foot/foot.ini .config/foot/foot.ini
 $shell/fastfetch/config.jsonc .config/fastfetch/config.jsonc

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.input-method",
+  "name": "Input Method",
+  "version": "1.0.0",
+  "author": "Omarchy A",
+  "description": "Shows and switches Japanese, Korean or Chinese typing",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "InputMethod.qml" },
+  "barWidget": {
+    "displayName": "Input Method",
+    "description": "Shows and switches Japanese, Korean or Chinese typing",
+    "category": "Hardware"
+  }
+}

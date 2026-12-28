@@ -20,7 +20,9 @@ irm https://raw.githubusercontent.com/physics11688/omarchy-a/main/tools/windows/
 2. USB を WSL に渡す usbipd-win を winget で入れます。
 3. `Orchard` という名前の専用 WSL 環境を作ります。ほかの WSL 環境には触れません。
 4. 公式の Orchard を入れ、iPad の USB を WSL と共有します（許可の確認が一度出ます）。
-5. INSTALL と入力すると、公式の対話式インストーラーが始まります。機種、容量、消去の確認はその画面で行います。
+5. 端末でつなぐ Wi-Fi の名前とパスワードを入力します（空欄なら後で設定）。パスワードはこの PC のファイルやコマンド履歴に残りません。
+6. INSTALL と入力すると、公式の対話式インストーラーが始まります。機種、容量、消去の確認はその画面で行います。
+7. 端末が起動すると、入力した Wi-Fi が USB 経由で登録されます。失敗したら `.\Install-Orchard.ps1 -Action Wifi`、または「Wi-Fi だけ登録」でやり直せます。
 
 ツールは `%LOCALAPPDATA%\OmarchyA` に残ります。以後は、そこにある `Orchard.cmd` を開けば、状態の確認、インストール、端末の起動ができます。[完全に電源を切るたびに PC からの起動が必要です](../docs/how-it-works.md)。
 
@@ -136,7 +138,9 @@ YouTube は Firefox で同じ動画の同じ区間を使い、720p30、1080p30�
 
 ## 日本語
 
-デスクトップのターミナルで Fcitx 5 と Mozc、使用アプリの GTK/Qt 入力モジュール、日本語フォントを用意し、現在のグループに Mozc を追加します。omarchy-japanese で Mozc を選択し、omarchy-japanese kate のようにインストール済みのエディターを指定すると入力用の環境変数を子プロセスに渡します。既存のアプリプロセスには反映されません。PIN 画面の環境変数は変更しません。
+日本語入力（Fcitx 5 と Mozc）は最初から入っています。右上の「A」を押すか Ctrl+Space で「あ」に切り替わります。使わない場合は `omarchy-setup-input off` で止めると、メモリが空きます。戻すには `omarchy-setup-input mozc` を実行します。
+
+Wayland の入力方式に対応しないアプリは、`omarchy-japanese アプリ名` で起動すると日本語を入力できます。
 
 ## エミュレーターで画面を確認する
 
