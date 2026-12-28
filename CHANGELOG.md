@@ -18,6 +18,12 @@ release is checked here and released on by hand.
   sets up WSL2, usbipd-win and Orchard, then runs the installer. The window
   (`Orchard.cmd`) installs and starts the device from the PC too, and opens
   under Windows' default script policy, which stopped it before.
+- The Windows installer holds the PC awake while it writes, and turns an
+  environment that Windows made as WSL 1 into WSL 2, which USB needs.
+- The background picker shows pictures with brackets in their names without
+  scanning them again each time it opens.
+- tools/emulate-desktop.sh starts this desktop in QEMU from the official
+  image, without an iPad, and saves pictures of its screens.
 - The tablet health check no longer starts Python every five minutes, speaks
   the desktop's language and doesn't repeat a warning whose value hovers
   around its limit.

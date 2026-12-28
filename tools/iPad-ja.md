@@ -114,6 +114,17 @@ YouTube は Firefox で同じ動画の同じ区間を使い、720p30、1080p30�
 
 デスクトップのターミナルで Fcitx 5 と Mozc、使用アプリの GTK/Qt 入力モジュール、日本語フォントを用意し、現在のグループに Mozc を追加します。omarchy-japanese で Mozc を選択し、omarchy-japanese kate のようにインストール済みのエディターを指定すると入力用の環境変数を子プロセスに渡します。既存のアプリプロセスには反映されません。PIN 画面の環境変数は変更しません。
 
+## エミュレーターで画面を確認する
+
+iPad がなくても、公式の ARM64 イメージにこのリポジトリの変更を重ね、QEMU で起動できます。Windows では WSL2 の Ubuntu で実行します。初回は約1.2 GBをダウンロードし、約8 GBの空き容量を使います。
+
+```bash
+sudo apt install qemu-user-static curl zstd rsync gcc-aarch64-linux-gnu
+sudo tools/emulate-desktop.sh
+```
+
+ホーム、通知、設定、画面キーボード、ロック画面の PNG とログが `out/emulator` にできます。QML のエラーがあれば失敗として終わります。確認できるのは画面とプログラムの動作だけです。iPad のカーネル、GPU、タッチ、USB、スリープ、書き込みは対象外です。
+
 ## 開発用テスト
 
 Linux 上で qemu-aarch64、Python 3、静的リンク対応の ARM64 クロスコンパイラを用意し、リポジトリのルートから実行します。Zig を使用する場合は2行目が代替コマンドです。

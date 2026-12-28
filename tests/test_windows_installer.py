@@ -16,8 +16,10 @@ WSL = r'''#!/bin/bash
 echo "wsl $*" >> "$T/calls"
 case $1 in
   --version) [[ -f $T/wsl ]] || exit 1; echo "WSL バージョン: $(<"$T/wsl").0" ;;
-  --list) [[ ! -f $T/distro ]] || printf 'Ubuntu\r\nOrchard\r\n' ;;
+  --list) [[ $2 != --verbose || ! -f $T/distro ]] || { printf '  NAME STATE VERSION\r\n* Orchard Stopped %s\r\n' "$(cat "$T/generation" 2>/dev/null || echo 2)"; exit; }
+    [[ ! -f $T/distro ]] || printf 'Ubuntu\r\nOrchard\r\n' ;;
   --install) [[ ! -f $T/no-virtualisation ]] || exit 1; touch "$T/distro" ;;
+  --set-version) echo "$3" > "$T/generation" ;;
   --distribution)
     # wsl.exe ... --exec /bin/bash -c SCRIPT, with /root and the network elsewhere.
     script=${*: -1}
@@ -107,6 +109,13 @@ class Installer(unittest.TestCase):
         ran, calls = self.run_installer('-Manifest', str(folder))
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn(f'orchard [install] [{folder}/release.toml]\n', calls)
+
+    def test_an_environment_made_as_wsl_1_is_converted(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        (self.tmp / 'generation').write_text('1')
+        ran, calls = self.run_installer('-Action', 'Setup')
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertLess(calls.index('wsl --set-version Orchard 2'), calls.index('orchard [setup]'))
 
     def test_without_the_typed_word_the_device_is_left_alone(self):
         (self.tmp / 'wsl').write_text('2.5.7')

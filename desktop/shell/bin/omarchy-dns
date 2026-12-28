@@ -53,7 +53,9 @@ PACKAGED_PATH=/usr/bin/omarchy-dns
 # machine whose omarchy-settings predates that file falls through to polkit
 # instead of dying on a password prompt it has no terminal to show.
 sudo_grants_passwordless() {
-  sudo -n -l -l "$PACKAGED_PATH" "$@" 2>/dev/null | grep -q '!authenticate'
+  # Read to the end: with pipefail, grep -q leaving early could fail sudo and
+  # turn a yes into a no.
+  sudo -n -l -l "$PACKAGED_PATH" "$@" 2>/dev/null | grep '!authenticate' >/dev/null
 }
 
 require_root() {

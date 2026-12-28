@@ -32,7 +32,7 @@ wifi_up() {
 
 # A warning that was given stays until its value has clearly recovered, so that
 # one on the edge of its limit does not notify again and again.
-state= previous=" "
+state='' previous=" "
 if [[ ${1:-} == --notify ]]; then
   state=${XDG_RUNTIME_DIR:?}/omarchy-tablet-alerts
   previous=" $(value "$state") "

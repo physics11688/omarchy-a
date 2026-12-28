@@ -1,0 +1,43 @@
+name: Windows tools
+# tools/windows on a real Windows: every script is read by Windows PowerShell
+# 5.1, which people have, the status check runs and the window opens. No WSL,
+# USB or device: tests/test_windows_installer.py covers the installer's steps.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tools/windows/**, .github/workflows/windows.yml]
+  pull_request:
+    paths: [tools/windows/**, .github/workflows/windows.yml]
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read every script with Windows PowerShell 5.1
+        run: |
+          $bad = 0
+          foreach ($file in Get-ChildItem tools/windows/*.ps1) {
+            $tokens = $null; $errors = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            $errors | ForEach-Object { Write-Host "$($file.Name): $_"; $bad++ }
+          }
+          exit $bad
+      - name: Check this PC, which changes nothing
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/windows/Install-Orchard.ps1 -Action Check
+      - name: Open the window
+        run: powershell -NoProfile -ExecutionPolicy Bypass -STA -File tools/windows/Orchard-Desktop.ps1 -Picture window.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-window
+          path: window.png
+          if-no-files-found: error
+          retention-days: 7

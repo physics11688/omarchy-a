@@ -33,7 +33,7 @@ class Store(unittest.TestCase):
         file.chmod(0o755)
 
     def shell(self, *args):
-        return subprocess.run(['bash', *args], env=self.env, timeout=5,
+        return subprocess.run(['bash', *args], env=self.env, timeout=5, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, check=True).stdout
 
     def test_store_only_in_arm64_package(self):

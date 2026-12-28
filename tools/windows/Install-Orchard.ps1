@@ -107,14 +107,43 @@ function Install-Usbipd {
     }
 }
 
+# USB reaches WSL 2 only, and a PC may be set to make new environments WSL 1.
+function Get-DistroGeneration {
+    foreach ($line in (Read-Program 'wsl.exe' @('--list','--verbose')).Text -split '\r?\n') {
+        if ($line -match ('^[\s*]*' + $distro + '\s+\S+\s+([12])\s*$')) { return [int]$Matches[1] }
+    }
+    return 0
+}
+
+function Set-DistroGeneration {
+    if ((Get-DistroGeneration) -ne 1) { return }
+    Write-Step "WSL 環境 $distro を WSL2 に変換します"
+    & wsl.exe --set-version $distro 2
+    if ($LASTEXITCODE -ne 0) { throw 'WSL2 に変換できませんでした。BIOS/UEFI の仮想化（Intel VT-x / AMD-V）が有効か確認してください。' }
+}
+
 function Install-Distro {
-    if (Test-Distro) { Write-Host "WSL 環境 $distro"; return }
+    if (Test-Distro) { Write-Host "WSL 環境 $distro"; Set-DistroGeneration; return }
     Write-Step "専用の WSL 環境 $distro を作ります（$image）"
     & wsl.exe --install --distribution $image --name $distro --no-launch
     $code = $LASTEXITCODE
     if ($code -ne 0 -or !(Test-Distro)) {
         throw "WSL 環境を作れませんでした（終了コード $code）。Windows を再起動し、BIOS/UEFI の仮想化（Intel VT-x / AMD-V）が有効か確認してから、もう一度実行してください。"
     }
+    Set-DistroGeneration
+}
+
+# A PC that falls asleep halfway through writing leaves an unfinished system.
+# Linux in WSL cannot hold Windows awake, so this process does while it runs.
+function Set-KeepAwake([bool]$on) {
+    try {
+        if (!('OrchardPower' -as [type])) {
+            Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class OrchardPower { [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags); }'
+        }
+        $flags = [uint32]2147483648            # ES_CONTINUOUS
+        if ($on) { $flags = [uint32]2147483649 }   # with ES_SYSTEM_REQUIRED
+        $null = [OrchardPower]::SetThreadExecutionState($flags)
+    } catch { Write-Verbose "Cannot hold the PC awake: $_" }
 }
 
 # Runs $script in the environment's bash with this window as its terminal: the
@@ -196,21 +225,25 @@ Invoke-Linux $prepare
 if ($Action -eq 'Setup') { Write-Host '準備ができました。'; return }
 if ($Action -eq 'Launch') {
     Write-Step '端末を起動します'
-    Invoke-Linux 'export PATH="/root/.local/bin:$PATH"; exec orchard launch'
+    Set-KeepAwake $true
+    try { Invoke-Linux 'export PATH="/root/.local/bin:$PATH"; exec orchard launch' } finally { Set-KeepAwake $false }
     return
 }
 
 Write-Step 'インストール'
 Write-Host '- iPad を USB-A → Lightning などのデータ対応ケーブルで PC に直接つなぎ、ロックを解除して「信頼」を選びます。'
 Write-Host '- 途中で DFU モードへの操作が必要です。画面の案内に従ってください。'
-Write-Host '- ノート PC は電源につなぎ、スリープさせないでください。'
+Write-Host '- ノート PC は電源につなぎ、ふたを開けたままにしてください（実行中の自動スリープは止めます）。'
 Write-Warning '端末のデータが消えることがあります。必要なものは先にバックアップしてください。'
 if ((Read-Host '続けるには INSTALL と入力') -cne 'INSTALL') { Write-Host '中止しました。端末は変更していません。'; return }
-if ($Manifest) {
+Set-KeepAwake $true
+try {
+  if ($Manifest) {
     $path = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Manifest))
     Invoke-Linux ('set -eu; export PATH="/root/.local/bin:$PATH"; path=$(wslpath -u "$(echo ' + $path + ' | base64 -d)"); exec orchard install "$path"')
-} else {
+  } else {
     Invoke-Linux ('export PATH="/root/.local/bin:$PATH"; exec orchard install omarchy-a --channel ' + $Channel)
-}
+  }
+} finally { Set-KeepAwake $false }
 Write-Host ''
 Write-Host '完了しました。完全に電源を切った後は、PC につないで -Action Launch で起動します。' -ForegroundColor Green

@@ -34,7 +34,7 @@ package_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[
 [[ $package_file == omarchy-a-*-"$architecture".pkg.tar.zst && -f $package/$package_file ]] ||
   { echo "No omarchy-a package for $architecture in $package" >&2; exit 1; }
 [[ ${#requested[@]} -gt 0 ]] || exit 1
-printf '%s\n' "${requested[@]}" | grep -Eq '^linux(-aarch64|-armv7|-rpi)?$' && { echo 'Generic kernel is not an input' >&2; exit 1; }
+printf '%s\n' "${requested[@]}" | grep -E '^linux(-aarch64|-armv7|-rpi)?$' >/dev/null && { echo 'Generic kernel is not an input' >&2; exit 1; }
 # From the Orchard package repository: system/orchard-packages.txt, this architecture's.
 mapfile -t orchard_packages < <(awk -v arch="$architecture" \
   '!/^[[:space:]]*(#|$)/ && (NF == 1 || index(" " $0 " ", " " arch " ")) { print $1 }' "$project/system/orchard-packages.txt")

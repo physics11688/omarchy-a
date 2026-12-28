@@ -1,5 +1,6 @@
 ﻿[CmdletBinding()]
-param()
+# -Picture FILE: draw the window into a PNG and end (.github/workflows/windows.yml).
+param([string]$Picture)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Windows required' }
 Add-Type -AssemblyName System.Windows.Forms
@@ -109,5 +110,14 @@ $browse.Add_Click({
     $dialog.Dispose()
 })
 $null = Add-OrchardControl $form Label '先にバックアップを取ってください。結果は別の画面に表示します。インストールは、その画面で INSTALL と入力するまで始まりません。' 16 528 588 52
-[void]$form.ShowDialog()
+if ($Picture) {
+    $form.Show()
+    [System.Windows.Forms.Application]::DoEvents()
+    $bitmap = New-Object Drawing.Bitmap $form.Width,$form.Height
+    $form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle 0,0,$form.Width,$form.Height))
+    $bitmap.Save([IO.Path]::GetFullPath($Picture))
+    $bitmap.Dispose()
+} else {
+    [void]$form.ShowDialog()
+}
 $form.Dispose()
