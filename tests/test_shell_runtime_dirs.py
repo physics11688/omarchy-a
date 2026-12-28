@@ -179,6 +179,12 @@ class ShellLog(unittest.TestCase):
             self.assertEqual(list(Path(tmp).iterdir()), [log])
             return log.read_bytes()
 
+    def test_compositor_restart_leaves_recent_diagnostics_to_the_launcher(self):
+        start = ROOT / 'desktop/shell/default/labwc/autostart'
+        self.assertNotIn(': > "$XDG_RUNTIME_DIR/omarchy-shell.log"', start.read_text())
+        text = LAUNCHER.read_text()
+        self.assertLess(text.index('  trim_shell_log\n'), text.index('  log_start='))
+
     def test_small_log_stays_intact(self):
         self.assertEqual(self.trim(b'x' * 1048576), b'x' * 1048576)
 

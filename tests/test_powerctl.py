@@ -6,6 +6,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -39,7 +40,12 @@ class PowerctlBinary(unittest.TestCase):
                 conn, _ = srv.accept()
                 with conn:
                     received.append(conn.recv(256))
-                    conn.sendall(reply)
+                    if isinstance(reply, tuple):
+                        for chunk in reply:
+                            conn.sendall(chunk)
+                            time.sleep(0.02)
+                    else:
+                        conn.sendall(reply)
                 srv.close()
 
             t = threading.Thread(target=serve, daemon=True)
@@ -64,6 +70,16 @@ class PowerctlBinary(unittest.TestCase):
         self.assertEqual(res.returncode, 1)
         self.assertEqual(res.stdout, 'unknown\n')
         self.assertEqual(rec, [b'bogus\n'])
+
+    def test_input_needs_a_complete_answer(self):
+        for reply in (b'', b'dar', b'\n', b'unexpected\n', b'lit\0other\n'):
+            res, _ = self.run_against_reply('input', reply)
+            self.assertEqual(res.returncode, 1, reply)
+
+    def test_split_input_answers(self):
+        for chunks, status in [((b'da', b'rk\n'), 3), ((b'l', b'it\n'), 0)]:
+            res, _ = self.run_against_reply('input', chunks)
+            self.assertEqual(res.returncode, status)
 
     def test_missing_arg_and_missing_socket_return_1(self):
         res = subprocess.run([str(self.binary)], capture_output=True, text=True, timeout=5)

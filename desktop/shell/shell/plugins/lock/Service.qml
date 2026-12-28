@@ -456,6 +456,10 @@ Item {
 
   function runWake() {
     if (!wakeProcess.running) wakeProcess.running = true
+    refreshLockActivity()
+  }
+
+  function refreshLockActivity() {
     if (lockRequested) armBlankTimer()
     resumeFingerprint()
     nudgeFingerprint()
@@ -965,7 +969,11 @@ Item {
   Process {
     id: inputWakeCheck
     command: ["/usr/libexec/omarchy-powerctl", "input"]
-    onExited: function(exitCode) { if (exitCode === 0) root.runWake() }
+    // "input" already wakes GRACE and reports whether the panel is lit.
+    // A second, unconditional wake could undo a Power press during IPC.
+    onExited: function(exitCode) {
+      if (exitCode === 0 && root.lockRequested) root.refreshLockActivity()
+    }
   }
 
   Process {

@@ -29,7 +29,8 @@ printf '0\n' > "$XDG_RUNTIME_DIR/omarchy-keyboard-visible"
 "$OMARCHY_PATH/bin/omarchy-keyboard" run > "$XDG_RUNTIME_DIR/omarchy-keyboard.log" 2>&1 &
 # The shell, started again if it dies (omarchy-launch-shell); logs to
 # $XDG_RUNTIME_DIR/omarchy-shell.log.
-: > "$XDG_RUNTIME_DIR/omarchy-shell.log"
+# Let the launcher trim the log and record the new starting offset.
+# Truncating here destroyed the last diagnostics on compositor restart.
 "$OMARCHY_PATH/bin/omarchy-launch-shell" &
 
 # Removable storage mounts for the user through udisks (no programs run from

@@ -77,14 +77,21 @@ int main(int argc, char *argv[]) {
         sent += (size_t)n;
     }
 
-    char buf[65];
+    /* The daemon sends one line then closes. A stream read can stop
+     * halfway through "dark", which must never count as a lit panel. */
+    char buf[128];
     ssize_t r;
     do {
-        r = recv(fd, buf, 64, 0);
+        r = recv(fd, buf, sizeof(buf) - 1, MSG_WAITALL);
     } while (r < 0 && errno == EINTR);
+    int saved_errno = errno;
     close(fd);
     if (r < 0) {
-        fprintf(stderr, "omarchy-powerctl: %s\n", strerror(errno));
+        fprintf(stderr, "omarchy-powerctl: %s\n", strerror(saved_errno));
+        return 1;
+    }
+    if (!r || buf[r - 1] != '\n' || memchr(buf, '\0', r)) {
+        fprintf(stderr, "omarchy-powerctl: incomplete or malformed reply\n");
         return 1;
     }
     buf[r] = '\0';
@@ -99,7 +106,9 @@ int main(int argc, char *argv[]) {
     printf("%s\n", start);
     if (strcmp(start, "dark") == 0)
         return 3;
-    if (strcmp(start, "unknown") == 0)
+    if (!*start || strcmp(start, "unknown") == 0)
+        return 1;
+    if (strcmp(argv[1], "input") == 0 && strcmp(start, "lit") && strcmp(start, "ok"))
         return 1;
     return 0;
 }
