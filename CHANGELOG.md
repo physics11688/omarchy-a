@@ -18,6 +18,14 @@ release is checked here and released on by hand.
   sets up WSL2, usbipd-win and Orchard, then runs the installer. The window
   (`Orchard.cmd`) installs and starts the device from the PC too, and opens
   under Windows' default script policy, which stopped it before.
+- The tablet does far less at rest: the watch for a lost GPU waits for the
+  shell's log instead of starting programs every two seconds. In the emulator
+  a minute on the home screen started 20 programs instead of 249.
+- `omarchy-data` saves files, settings and the app list in one file and puts
+  them back on another install. The Windows tools do it over the cable.
+- The Windows tools can try Omarchy A from a file on the PC, which leaves the
+  device's storage and iPadOS as they are.
+- `omarchy-tablet-health` says whether the GPU draws the desktop.
 - The Windows installer holds the PC awake while it writes, and turns an
   environment that Windows made as WSL 1 into WSL 2, which USB needs.
 - The background picker shows pictures with brackets in their names without

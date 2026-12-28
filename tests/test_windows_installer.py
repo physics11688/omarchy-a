@@ -64,7 +64,12 @@ class Installer(unittest.TestCase):
                      'echo "echo tools-install \\$* >> $T/calls" > "$out"\n')
         self.program('linux/ssh-keygen', '#!/bin/bash\n')
         self.program('linux/wslpath', '#!/bin/bash\necho "$2"\n')
-        self.program('linux/orchard', '#!/bin/bash\nprintf "orchard" >> "$T/calls"; printf " [%s]" "$@" >> "$T/calls"; echo >> "$T/calls"\n')
+        self.program('linux/orchard', '#!/bin/bash\nprintf "orchard" >> "$T/calls"; printf " [%s]" "$@" >> "$T/calls"; echo >> "$T/calls"\n'
+                     # The device: exec runs here, in a home directory of its own.
+                     'case $1 in ssh-access) touch "$T/access" ;; push) cp "${@: -2:1}" "${@: -1}" ;;\n'
+                     'exec) [[ -f $T/access ]] || exit 1; while [[ $1 != -- ]]; do shift; done; shift\n'
+                     '  cd /; HOME=$T/device PATH=${PATH#"$T/linux:"} "$@" ;; esac\n')
+        (self.tmp / 'device').mkdir()
 
     def program(self, path, text):
         file = self.tmp / path
@@ -116,6 +121,46 @@ class Installer(unittest.TestCase):
         ran, calls = self.run_installer('-Action', 'Setup')
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertLess(calls.index('wsl --set-version Orchard 2'), calls.index('orchard [setup]'))
+
+    def test_a_trial_leaves_the_devices_storage_alone(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        ran, calls = self.run_installer('-Action', 'Trial')
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('orchard [install] [omarchy-a] [--channel] [stable] [--disk]\n', calls)
+        ran, calls = self.run_installer('-Action', 'LaunchTrial')
+        self.assertIn('orchard [launch] [--disk]\n', calls)
+
+    def test_data_moves_from_one_install_to_the_next(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        note = self.tmp / 'device/メモ.txt'
+        note.write_text('大事')
+        home = self.tmp / 'windows user'
+        home.mkdir()
+        os.environ['HOME'], old = str(home), os.environ.get('HOME', '/')
+        self.addCleanup(os.environ.__setitem__, 'HOME', old)
+        ran, calls = self.run_installer('-Action', 'Backup')
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('orchard [ssh-access]', calls)     # asked for once, then used
+        saved, = (home / 'OmarchyA-Backup').iterdir()
+        self.assertRegex(saved.name, r'^omarchy-\d{8}-\d{6}\.tar\.zst$')
+        note.unlink()                                      # the device is installed anew
+        ran, calls = self.run_installer('-Action', 'Restore', answer='no\n')
+        self.assertFalse(note.exists())
+        ran, calls = self.run_installer('-Action', 'Restore', answer='RESTORE\n')
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(note.read_text(), '大事')
+        self.assertTrue(os.access(self.tmp / 'device/.local/bin/omarchy-data', os.X_OK))
+        self.assertEqual(list(Path('/tmp').glob('omarchy-data-*')), [])
+
+    def test_a_backup_cut_off_leaves_no_file_that_looks_whole(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        (self.tmp / 'access').touch()
+        self.program('linux/zstd', '#!/bin/bash\n[[ $1 != -tq ]] || exit 1\nexec /usr/bin/zstd "$@"\n')
+        os.environ['HOME'], old = str(self.tmp), os.environ.get('HOME', '/')
+        self.addCleanup(os.environ.__setitem__, 'HOME', old)
+        ran, _ = self.run_installer('-Action', 'Backup')
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertEqual(list((self.tmp / 'OmarchyA-Backup').iterdir()), [])
 
     def test_without_the_typed_word_the_device_is_left_alone(self):
         (self.tmp / 'wsl').write_text('2.5.7')

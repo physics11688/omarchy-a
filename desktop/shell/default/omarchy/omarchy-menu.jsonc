@@ -296,6 +296,7 @@
 
   // Install
   "install.store": {"icon":"󰏗","label":"App Store","when":"omarchy-cmd-present gnome-software && omarchy-cmd-present flatpak","action":"gnome-software --mode=overview"},
+  "install.restored": {"icon":"󰁯","label":"Restored Apps","when":"[[ -f $HOME/.local/state/omarchy/restored-apps/packages ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-data apps'"},
   "install.package": {"icon":"󰣇","label":"Package","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-install"},
   "install.ai": {"icon":"󱚤","label":"AI"},
   "install.service": {"icon":"","label":"Service"},

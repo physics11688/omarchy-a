@@ -4,14 +4,22 @@
 #   .\Install-Orchard.ps1                          準備とインストール（公式版）
 #   .\Install-Orchard.ps1 -Manifest C:\...\release.toml  自分のビルドをインストール
 #   .\Install-Orchard.ps1 -Action Launch           インストール済みの端末を起動
+#   .\Install-Orchard.ps1 -Action Trial            iPad の中身を変えずに、PC 上のファイルに入れて試す
+#   .\Install-Orchard.ps1 -Action LaunchTrial      試したものをもう一度起動
+#   .\Install-Orchard.ps1 -Action Backup           端末のファイル・設定・アプリ一覧をこの PC に保存
+#   .\Install-Orchard.ps1 -Action Restore          最新のバックアップを端末に戻す（-Backup で指定も可）
 #   .\Install-Orchard.ps1 -Action Check            状態の確認だけ（何も変更しない）
 [CmdletBinding()]
 param(
-    [ValidateSet('Install','Launch','Setup','Check')]
+    [ValidateSet('Install','Launch','Setup','Check','Backup','Restore','Trial','LaunchTrial')]
     [string]$Action = 'Install',
     [string]$Manifest,
     [ValidateSet('stable','edge')]
-    [string]$Channel = 'stable'
+    [string]$Channel = 'stable',
+    [string]$Backup,
+    # USB の代わりに Wi-Fi で Backup / Restore するときの端末のアドレス
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9.:-]*\z')]
+    [string]$Address
 )
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'
@@ -159,6 +167,59 @@ function Invoke-Linux([string]$script) {
 
 # The Orchard command line, checked against its release's checksums by its own
 # installer, replaced when a newer one is out.
+# omarchy-data travels with the backup: the system on the device may be one
+# that does not have it yet.
+function Get-DataCommand {
+    foreach ($path in (Join-Path $PSScriptRoot 'omarchy-data'),(Join-Path $PSScriptRoot '../../desktop/shell/bin/omarchy-data')) {
+        if (Test-Path -LiteralPath $path) { return [IO.File]::ReadAllText((Resolve-Path -LiteralPath $path).ProviderPath).Replace("`r", '') }
+    }
+    throw 'omarchy-data がありません。tools/windows のファイルを一式そろえてください。'
+}
+
+function ConvertTo-Base64([string]$text) { return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text)) }
+
+function Invoke-Data([string]$command, [string]$file) {
+    $reach = ''
+    if ($Address) { $reach = "--host $Address" }
+    Set-KeepAwake $true
+    try { Invoke-Linux ($data.Replace('@SCRIPT@', (ConvertTo-Base64 (Get-DataCommand))).Replace('@FILE@', (ConvertTo-Base64 $file)).Replace('@REACH@', $reach).Replace('@COMMAND@', $command)) }
+    finally { Set-KeepAwake $false }
+}
+
+$data = @'
+set -euo pipefail
+export PATH="/root/.local/bin:$PATH"
+command -v zstd >/dev/null || { apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y zstd; }
+file=$(wslpath -u "$(echo @FILE@ | base64 -d)")
+script=$(mktemp)
+remote=/tmp/omarchy-data-$$
+on_device() { orchard exec @REACH@ -- "$@"; }
+cleanup() { rm -f "$script"; [ "@COMMAND@" != backup ] || rm -f "$file.part"; on_device rm -f "$remote" </dev/null >/dev/null 2>&1 || true; }
+echo @SCRIPT@ | base64 -d > "$script"
+if ! on_device true </dev/null; then
+  if [ -n "@REACH@" ]; then
+    echo '端末に接続できません。初回だけ、USB でつないで Backup か Restore を実行してください（接続の許可が登録されます）。' >&2
+    exit 1
+  fi
+  echo '端末に接続する許可を登録します。端末のパスワードを入力してください。'
+  orchard ssh-access
+  on_device true </dev/null
+fi
+trap cleanup EXIT
+orchard push @REACH@ "$script" "$remote"
+if [ "@COMMAND@" = backup ]; then
+  on_device env OMARCHY_DATA_LANGUAGE=ja bash "$remote" backup - </dev/null > "$file.part"
+  # Read back whole before it gets its name: a cable that slipped shows here.
+  zstd -tq "$file.part"
+  mv "$file.part" "$file"
+  echo "保存しました: $(du -h "$file" | cut -f1)"
+else
+  zstd -tq "$file"
+  on_device env OMARCHY_DATA_LANGUAGE=ja bash "$remote" restore - < "$file"
+  on_device sh -c 'command -v omarchy-data >/dev/null || install -Dm755 "$1" "$HOME/.local/bin/omarchy-data"' sh "$remote" </dev/null
+fi
+'@
+
 $prepare = @'
 set -euo pipefail
 export PATH="/root/.local/bin:$PATH"
@@ -212,8 +273,19 @@ if ($Manifest) {
     $Manifest = $item.FullName
 }
 
+$backups = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'OmarchyA-Backup'
+if ($Backup -and $Action -ne 'Restore') { throw '-Backup は Restore でだけ使えます。' }
+if ($Action -eq 'Restore') {
+    if (!$Backup) {
+        $latest = Get-ChildItem -Path $backups -Filter 'omarchy-*.tar.zst' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+        if (!$latest) { throw "バックアップがありません（$backups）。-Backup でファイルを指定してください。" }
+        $Backup = $latest.FullName
+    }
+    $Backup = (Get-Item -LiteralPath $Backup).FullName
+}
+
 if ($Action -eq 'Check') { Show-Status; return }
-if ($Action -eq 'Launch' -and !((Get-WslVersion) -and (Test-Distro))) {
+if ($Action -in 'Launch','LaunchTrial' -and !((Get-WslVersion) -and (Test-Distro))) {
     throw 'この PC の準備がまだです。先にインストールを実行してください。'
 }
 Install-Wsl
@@ -223,10 +295,35 @@ Write-Step 'Orchard と USB の共有を準備します（Windows が一度だ�
 Invoke-Linux $prepare
 
 if ($Action -eq 'Setup') { Write-Host '準備ができました。'; return }
-if ($Action -eq 'Launch') {
-    Write-Step '端末を起動します'
+if ($Action -eq 'Backup') {
+    $null = New-Item -ItemType Directory -Force -Path $backups
+    $target = Join-Path $backups ('omarchy-{0}.tar.zst' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Write-Step '端末のデータをこの PC に保存します（端末は Omarchy A を起動し、USB でつないでおきます）'
+    Invoke-Data 'backup' $target
+    Write-Host "保存先: $target" -ForegroundColor Green
+    Write-Warning 'ブラウザのパスワードや SSH 鍵も含まれます。人に渡さず、安全に保管してください。'
+    return
+}
+if ($Action -eq 'Restore') {
+    Write-Step "端末にデータを戻します: $Backup"
+    Write-Host '- 端末は Omarchy A を起動して USB でつなぎ、ブラウザなどのアプリを閉じておきます。'
+    Write-Host '- 同じ場所にある今のファイルは、端末内に退避してから置き換えます。'
+    if ((Read-Host '続けるには RESTORE と入力') -cne 'RESTORE') { Write-Host '中止しました。端末は変更していません。'; return }
+    Invoke-Data 'restore' $Backup
+    Write-Host '戻しました。端末を再起動し、端末のターミナルで omarchy-data apps を実行するとアプリも入れ直せます。' -ForegroundColor Green
+    return
+}
+if ($Action -eq 'Trial') {
+    Write-Step 'お試し: iPadOS とそのデータは変えず、この PC 上のファイルに入れます'
+    Write-Host '- 使う間は USB でつないだままにします。表示や読み込みは本番のインストールより遅くなります。'
+    Write-Host '- 途中で DFU モードへの操作が必要です。終わると iPad は元の iPadOS で起動します。'
+    Write-Host '- SSH を許可するか聞かれたら「はい」にすると、あとでデータを本番に移せます。'
+}
+if ($Action -in 'Launch','LaunchTrial','Trial') {
+    $command = @{ Launch = 'orchard launch'; LaunchTrial = 'orchard launch --disk'; Trial = "orchard install omarchy-a --channel $Channel --disk" }[$Action]
+    if ($Action -ne 'Trial') { Write-Step '端末を起動します' }
     Set-KeepAwake $true
-    try { Invoke-Linux 'export PATH="/root/.local/bin:$PATH"; exec orchard launch' } finally { Set-KeepAwake $false }
+    try { Invoke-Linux ('export PATH="/root/.local/bin:$PATH"; exec ' + $command) } finally { Set-KeepAwake $false }
     return
 }
 
@@ -234,7 +331,7 @@ Write-Step 'インストール'
 Write-Host '- iPad を USB-A → Lightning などのデータ対応ケーブルで PC に直接つなぎ、ロックを解除して「信頼」を選びます。'
 Write-Host '- 途中で DFU モードへの操作が必要です。画面の案内に従ってください。'
 Write-Host '- ノート PC は電源につなぎ、ふたを開けたままにしてください（実行中の自動スリープは止めます）。'
-Write-Warning '端末のデータが消えることがあります。必要なものは先にバックアップしてください。'
+Write-Warning '端末のデータが消えることがあります。必要なものは先にバックアップしてください（Omarchy A のデータは -Action Backup で保存し、後で -Action Restore で戻せます）。'
 if ((Read-Host '続けるには INSTALL と入力') -cne 'INSTALL') { Write-Host '中止しました。端末は変更していません。'; return }
 Set-KeepAwake $true
 try {

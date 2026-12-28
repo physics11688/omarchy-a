@@ -111,7 +111,7 @@ class DeviceLost(unittest.TestCase):
         self.assertIsNone(self.shell.poll())
         self.shell.terminate()
         self.shell.wait(timeout=5)
-        self.assertEqual(self.watcher.wait(timeout=5), 0)
+        self.assertEqual(self.watcher.wait(timeout=12), 0)
 
     def test_the_launcher_watches_each_shell_it_starts(self):
         text = LAUNCHER.read_text(encoding='utf-8')
@@ -128,44 +128,43 @@ class HungShell(unittest.TestCase):
 
 
 class WatchBoundary(unittest.TestCase):
-    def check_log(self, initial, chunks, expected, *, exited=False):
+    """The watcher on a real log and process: INITIAL is there when it starts,
+    whose first 4 bytes are an earlier shell's."""
+    def check_log(self, initial, chunks, expected):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / 'log'
             log.write_text(initial)
-            script = function_text(LAUNCHER, 'watch_device_loss') + r"""
-log=$1
-shift
-chunks=("$@")
-i=0
-sleep() {
-  (( i < ${#chunks[@]} )) || exit 0
-  printf '%s' "${chunks[i++]}" >> "$log"
-}
-logger() { :; }
-kill() {
-  if [[ $1 == -KILL ]]; then echo detected; return; fi
-  (( i == 0 || !exited ))
-}
-watch_device_loss 123 4
-"""
-            out = subprocess.check_output(['bash', '-c', script, '_', str(log), *chunks],
-                                          text=True, timeout=3, env=dict(os.environ, exited=str(int(exited))))
-            self.assertEqual(out.strip(), expected)
+            shell = subprocess.Popen(['sleep', '30'])
+            script = function_text(LAUNCHER, 'watch_device_loss') + '\nlogger() { :; }\nlog=$1\nwatch_device_loss "$2" 4\n'
+            watcher = subprocess.Popen(['bash', '-c', script, '_', str(log), str(shell.pid)])
+            try:
+                for chunk in chunks:
+                    time.sleep(0.3)
+                    with log.open('a') as f:
+                        f.write(chunk)
+                if expected:
+                    self.assertEqual(shell.wait(timeout=5), -9)
+                else:
+                    time.sleep(1)
+                    self.assertIsNone(shell.poll())
+            finally:
+                shell.kill()
+                shell.wait()
+                self.assertEqual(watcher.wait(timeout=12), 0)
 
-    def test_before_first_poll(self):
-        self.check_log('old\ndevice lost', [''], 'detected')
+    def test_before_it_watches(self):
+        self.check_log('old\ndevice lost\n', [], True)
 
     def test_split_message(self):
-        self.check_log('old\n', ['VK_ERROR_', 'DEVICE_', 'LOST'], 'detected')
+        self.check_log('old\n', ['VK_ERROR_', 'DEVICE_', 'LOST\n'], True)
 
     def test_never_join_previous_instance(self):
-        self.check_log('devi', ['ce lost'], '')
+        self.check_log('devi', ['ce lost\n'], False)
 
-    def test_old_watcher_ignores_new_shell_errors(self):
-        self.check_log('old\n', ['device lost'], '', exited=True)
-
-    def test_short_message_split(self):
-        self.check_log('old\n', ['device ', 'lost'], 'detected')
+    def test_waiting_starts_no_programs(self):
+        body = function_text(LAUNCHER, 'watch_device_loss')
+        self.assertNotIn('sleep', body)
+        self.assertNotIn('while kill', body)
 
 
 class ShellLog(unittest.TestCase):

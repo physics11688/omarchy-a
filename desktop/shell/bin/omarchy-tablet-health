@@ -40,6 +40,16 @@ fi
 warned() { [[ $previous == *" $1 "* ]]; }
 
 check() {
+  # First thing to look at when the desktop stutters: without the GPU the
+  # processor draws every frame.
+  if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+    if [[ -n ${LIBGL_ALWAYS_SOFTWARE:-} || ${QT_QUICK_BACKEND:-} == software ]]; then
+      report+=("$(say 'Drawing: processor only (slow). Why: journalctl -b -t omarchy-gpu-probe' \
+        '描画: CPU のみ（遅い）。理由の確認: journalctl -b -t omarchy-gpu-probe')")
+    else
+      report+=("$(say 'Drawing: GPU' '描画: GPU')")
+    fi
+  fi
   local name amount total=0 available=-1 percent=10 limit=1024 target free line seen=" "
   while read -r name amount _; do
     case $name in

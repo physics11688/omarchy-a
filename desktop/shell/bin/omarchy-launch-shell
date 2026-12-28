@@ -93,28 +93,21 @@ trim_shell_log() {
 # is the last resort). Watch what this shell writes to its log and kill it
 # when it reports the loss: the loop below starts a new one, with a new GPU
 # context. SIGKILL: a hung shell does not handle SIGTERM. Ends with the shell.
+#
+# tail sleeps in the kernel (inotify) until the shell writes: looking every two
+# seconds started two or more programs each time, some 80,000 a day, on
+# tablets with two slow cores. FIRST is where this shell's output begins, so an
+# earlier shell's loss is never taken for this one's.
 watch_device_loss() {
-  local pid=$1 first=$2 from=$2 now scan
-  while kill -0 "$pid" 2>/dev/null; do
-    sleep 2
-    now=$(wc -c 2>/dev/null < "$log") || continue
-    if (( now < from )); then first=0; from=0; fi
-    # Keep all but one byte of VK_ERROR_DEVICE_LOST across reads.
-    # Never combine messages from two different shells.
-    scan=$((from - 19))
-    (( scan < first )) && scan=$first
-    if (( now > from )) &&
-      tail -c +"$((scan + 1))" "$log" 2>/dev/null | head -c "$((now - scan))" |
-        grep -qE 'device lost|VK_ERROR_DEVICE_LOST'; then
-      # The old shell may have exited while we slept and the next one
-      # may already be writing to the same log.
-      kill -0 "$pid" 2>/dev/null || return 0
-      logger -t omarchy-shell "the shell lost its GPU; starting it again"
-      kill -KILL "$pid" 2>/dev/null
-      return 0
-    fi
-    from=$now
-  done
+  local pid=$1 first=$2
+  if grep -qE 'device lost|VK_ERROR_DEVICE_LOST' \
+    < <(exec tail -c +"$((first + 1))" -s 5 --pid="$pid" -F "$log" 2>/dev/null); then
+    # The old shell may have exited meanwhile and the next one may already be
+    # writing to the same log.
+    kill -0 "$pid" 2>/dev/null || return 0
+    logger -t omarchy-shell "the shell lost its GPU; starting it again"
+    kill -KILL "$pid" 2>/dev/null
+  fi
   return 0
 }
 

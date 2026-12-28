@@ -6,7 +6,10 @@
 # 確かめられるのは画面とプログラムだけ。iPad のカーネル、GPU、タッチ、USB、スリープは対象外。
 #
 # WORK (cache, default ~/.cache/omarchy-a-emulator), MODE (2160x1620), SCALE (2)
-# and CAPACITY (73, the battery) change the run.
+# and CAPACITY (73, the battery) change the run. OFFICIAL=1 leaves the image as
+# released. IDLE=60 also counts, for that many seconds at rest on the home
+# screen, the programs started and the processor time used: compare two trees
+# with it. How smooth a tablet is cannot be measured here: that is its GPU's.
 set -euo pipefail
 project=$(cd "$(dirname "$0")/.." && pwd)
 releases=https://github.com/OrchardLinux/omarchy-a/releases
@@ -77,12 +80,14 @@ if [[ $(uname -m) != aarch64 ]]; then
 fi
 chroot "$root" /usr/bin/true || { echo 'ARM64 のプログラムを実行できません。' >&2; exit 1; }
 
+if [[ -z ${OFFICIAL:-} ]]; then
 # This checkout's desktop over the image's, as desktop/install-tree lays it out.
 for part in bin default shell; do
   rsync -a --exclude='*.orig' "$project/desktop/shell/$part/" "$root$omarchy/$part/"
 done
 find "$root$omarchy/shell" -name '*.qml' -exec sed -i -E 's/^(import QtQuick)( as .*)?$/\1 6.11\2/' {} +
 rsync -a "$project/system/overlay/usr/share/" "$root/usr/share/"
+chmod 755 "$root$omarchy"/bin/*
 for program in "$root$omarchy"/bin/*; do ln -sf "$omarchy/bin/${program##*/}" "$root/usr/bin/"; done
 cc=aarch64-linux-gnu-gcc
 [[ $(uname -m) != aarch64 ]] || cc=gcc
@@ -91,6 +96,7 @@ if command -v "$cc" >/dev/null; then
   "$cc" -static -O2 -w "$project/desktop/configuration/powerctl.c" -o "$root/usr/libexec/omarchy-powerctl"
 else
   echo "$cc がないため、C のプログラムは公式版のままです。"
+fi
 fi
 [[ -d $root/home/tablet ]] || cp -a "$root/etc/skel" "$root/home/tablet"
 chown -R 1000:1000 "$root/home/tablet"
@@ -142,6 +148,14 @@ app wlr-randr --output HEADLESS-1 --custom-mode "${MODE:-2160x1620}" --scale "${
 until_ok 180 ipc shell ping
 until_ok 120 test -s "$root/run/user/1000/omarchy-desktop-ready.json"
 ipc omarchy.home goHome; shot home 12
+if [[ -n ${IDLE:-} ]]; then
+  # What runs at start-up is not the resting load.
+  sleep 60
+  load() { awk '/^processes/ { print $2 }' /proc/stat; cat /proc/[0-9]*/stat 2>/dev/null | awk '{ sub(/^.*\) /, ""); t += $12 + $13 + $14 + $15 } END { print t }'; }
+  readarray -t before < <(load); sleep "$IDLE"; readarray -t after < <(load)
+  hz=$(getconf CLK_TCK)
+  echo "待機 $IDLE 秒: 起動したプログラム $((after[0] - before[0])) 個、CPU $(( (after[1] - before[1]) * 1000 / hz )) ms" | tee "$output/idle.txt"
+fi
 app omarchy-notification-send -u critical -t 0 "Battery ${CAPACITY:-73}%" 'Emulator test'; shot notification 6
 ipc notifications dismissAll
 ipc omarchy.settings open update; shot settings 15; ipc omarchy.settings close
@@ -149,9 +163,9 @@ ipc omarchy.settings open update; shot settings 15; ipc omarchy.settings close
 # ask the keyboard itself, with the signal that omarchy-keyboard sends.
 keyboard=$(pgrep -of wvkbd-mobintl) && kill -USR2 "$keyboard" && shot keyboard 6 && kill -USR1 "$keyboard"
 ipc lock preview; shot lock 10
-app omarchy-tablet-health > "$output/health.txt"
-if grep -E 'ReferenceError|TypeError|SyntaxError|is not a type|Failed to load' "$root/run/user/1000/omarchy-shell.log"; then
-  echo 'シェルのログに QML のエラーがあります。' >&2
+[[ -n ${OFFICIAL:-} ]] || app omarchy-tablet-health > "$output/health.txt"
+if grep -E 'ReferenceError|TypeError|SyntaxError|is not a type|Failed to load|failed to start.*omarchy-' "$root/run/user/1000/omarchy-shell.log"; then
+  echo 'シェルのログに QML かコマンド起動のエラーがあります。' >&2
   exit 1
 fi
 echo 'エミュレーターでの確認が終わりました。'

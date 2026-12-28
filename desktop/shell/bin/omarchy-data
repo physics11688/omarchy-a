@@ -1,0 +1,141 @@
+#!/bin/bash
+
+# omarchy:summary=Save your files, settings and app list in one file, and put them back after a new install
+# omarchy:args=backup <file|-> | restore <file|-> | apps
+# omarchy:examples=omarchy-data backup /run/media/tablet/USB/tablet.tar.zst | omarchy-data restore tablet.tar.zst | omarchy-data apps
+
+# The archive (tar, Zstandard with its checksum): omarchy-data/ names what is in
+# it and the installed apps, home/ is the home directory. "-" is standard input
+# or output, so that a computer can take it over the cable (orchard exec)
+# without room for it on the tablet. Messages go to standard error for that.
+#
+# Works on a system without this command too: it uses only what every install
+# has. Programs are not copied but listed: `omarchy-data apps` installs them.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+umask 077
+state=$HOME/.local/state/omarchy
+applists=$state/restored-apps
+language=
+read -r language 2>/dev/null < "${OMARCHY_LANGUAGE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language}" || true
+language=${OMARCHY_DATA_LANGUAGE:-$language}
+say() { if [[ $language == ja* ]]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi >&2; }
+fail() { say "$@"; exit 1; }
+usage() { echo 'Usage: omarchy-data backup <file|-> | restore <file|-> | apps' >&2; exit 2; }
+
+work=
+trap '[[ -z $work ]] || rm -rf -- "$work"' EXIT
+
+# Left out: what is made again by itself, is installed again from the list, or
+# belongs to this one installation (its SSH access).
+excluded=(.cache .local/share/Trash .local/share/flatpak .local/state/omarchy/restored-apps
+  .ssh/authorized_keys .omarchy-restore.*)
+
+backup() {
+  local target=$1 meta size pattern status=0 out=''
+  local -a exclude=()
+  work=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-data.XXXXXX")
+  meta=$work/omarchy-data
+  mkdir "$meta"
+  for pattern in "${excluded[@]}"; do exclude+=("--exclude=./$pattern"); done
+  size=$(du -sk --apparent-size "${exclude[@]}" "$HOME" 2>/dev/null | cut -f1) || true
+  printf 'format=1\nkib=%s\ndate=%s\n' "${size:-0}" "$(date +%F)" > "$meta/info"
+  pacman -Qqe > "$meta/packages" 2>/dev/null || : > "$meta/packages"
+  : > "$meta/flatpaks"
+  if command -v flatpak >/dev/null; then
+    flatpak list --app --columns=installation,origin,application > "$meta/flatpaks" 2>/dev/null || true
+  fi
+  say "Saving about $((${size:-0} / 1024)) MiB (before compression)" "約 $((${size:-0} / 1024)) MiB（圧縮前）を保存しています"
+
+  # Standard output is used as it is: opening /dev/stdout anew is refused where
+  # it is another account's file.
+  if [[ $target != - ]]; then
+    [[ ! -e $target ]] || fail "$target exists already." "$target はすでにあります。"
+    # An archive in the home directory must not hold itself.
+    out=$(realpath -m -- "$target").part
+    exclude+=("--exclude=./${out#"$HOME"/}")
+  fi
+  # Status 1: a file changed or went away while it was read, as a running
+  # desktop's do. It is saved as it was read.
+  { tar --create --file=- --directory="$work" omarchy-data \
+      --directory="$HOME" --wildcards --anchored "${exclude[@]}" --warning=no-file-changed --warning=no-file-removed \
+      --warning=no-file-ignored --transform='flags=r;s,^\.,home,' . || status=$?
+    (( status <= 1 )); } | if [[ -n $out ]]; then zstd -q -T0 -3 > "$out"; else zstd -q -T0 -3; fi ||
+    { [[ -z $out ]] || rm -f -- "$out"
+      fail 'The backup failed; nothing was saved.' 'バックアップに失敗しました。保存は完了していません。'; }
+  if [[ $target != - ]]; then
+    zstd -tq -- "$out" || { rm -f -- "$out"; fail 'The backup cannot be read back.' '保存したファイルを読み直せませんでした。'; }
+    mv -- "$out" "$target"
+  fi
+  say 'Saved. Keep the file safe: it holds passwords and keys kept in your home directory.' \
+    '保存しました。ブラウザのパスワードや SSH 鍵も含まれます。人に渡さず、安全に保管してください。'
+}
+
+restore() {
+  local source=$1 staged saved
+  [[ $source == - || -r $source ]] || fail "Cannot read $source." "$source を読めません。"
+  # Beside the files it replaces: taken whole and checked first, so that a cable
+  # pulled out halfway changes nothing.
+  work=$(mktemp -d "$HOME/.omarchy-restore.XXXXXX")
+  say 'Reading and checking the backup' 'バックアップを読み込んで確認しています'
+  if [[ $source == - ]]; then zstd -dcq; else zstd -dcq -- "$source"; fi |
+    tar --extract --file=- --directory="$work" --no-same-owner ||
+    fail 'The backup is damaged or incomplete, or the storage is full. Nothing was changed.' \
+      'バックアップが壊れているか途中で切れています。または空き容量が足りません。何も変更していません。'
+  staged=$work/home
+  grep -qx 'format=1' "$work/omarchy-data/info" 2>/dev/null && [[ -d $staged ]] ||
+    fail 'This is not a backup made by omarchy-data.' 'omarchy-data のバックアップではありません。'
+
+  # What the new system has in the same places is kept in one archive.
+  mkdir -p "$state"
+  saved=$state/before-restore-$(date +%Y%m%d-%H%M%S).tar.zst
+  (cd "$staged" && find . \( -type f -o -type l \) -print0) > "$work/files"
+  (cd "$HOME" && while IFS= read -r -d '' file; do
+    [[ ! -e $file && ! -L $file ]] || printf '%s\0' "$file"
+  done < "$work/files") > "$work/replaced"
+  if [[ -s $work/replaced ]]; then
+    tar --create --file=- --directory="$HOME" --null --no-recursion --files-from="$work/replaced" | zstd -q -3 > "$saved" ||
+      { rm -f -- "$saved"; fail 'The present files could not be kept. Nothing was changed.' '今のファイルを退避できませんでした。何も変更していません。'; }
+  fi
+  # Hard links into the same file system: at once, and no second copy.
+  cp -al --remove-destination -- "$staged/." "$HOME/" ||
+    fail "Some files could not be put back. The earlier ones are in $saved" "一部のファイルを戻せませんでした。元のファイルは $saved にあります。"
+  mkdir -p "$applists"
+  cp -- "$work/omarchy-data/packages" "$work/omarchy-data/flatpaks" "$applists/"
+  say 'Your files and settings are back. Restart the tablet, then run: omarchy-data apps' \
+    'ファイルと設定を戻しました。端末を再起動してから、omarchy-data apps でアプリを入れ直してください。'
+}
+
+apps() {
+  local installation origin app
+  local -a packages=() apps_to_get=() unavailable=()
+  [[ -f $applists/packages ]] || fail 'No app list: restore a backup first.' 'アプリの一覧がありません。先にバックアップを復元してください。'
+  mapfile -t packages < <(comm -12 <(comm -23 <(sort -u "$applists/packages") <(pacman -Qq | sort -u)) <(pacman -Slq | sort -u))
+  mapfile -t unavailable < <(comm -23 <(sort -u "$applists/packages") <({ pacman -Qq; pacman -Slq; } | sort -u))
+  if (( ${#packages[@]} )); then
+    say "Packages to install: ${packages[*]}" "入れるパッケージ: ${packages[*]}"
+    sudo pacman -S --needed -- "${packages[@]}"
+  fi
+  if [[ -s $applists/flatpaks ]] && command -v flatpak >/dev/null; then
+    while IFS=$'\t' read -r installation origin app; do
+      [[ $app =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]+$ && $origin =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || continue
+      [[ $installation == user ]] && installation=--user || installation=--system
+      flatpak info "$installation" "$app" >/dev/null 2>&1 || apps_to_get+=("$installation $origin $app")
+    done < "$applists/flatpaks"
+    for app in ${apps_to_get[@]+"${apps_to_get[@]}"}; do
+      read -r installation origin app <<< "$app"
+      # Its own input: flatpak's questions must not read the list.
+      flatpak install "$installation" "$origin" "$app" < /dev/tty || say "$app was not installed." "$app は入りませんでした。"
+    done
+  fi
+  if (( ${#unavailable[@]} )); then
+    say "Not in the package repositories (install by hand if needed): ${unavailable[*]}" "リポジトリにないため手動で入れるもの: ${unavailable[*]}"
+  fi
+  say 'The apps are up to date with your backup.' 'アプリの確認が終わりました。'
+}
+
+case ${1:-} in
+  backup | restore) (( $# == 2 )) || usage; "$1" "$2" ;;
+  apps) (( $# == 1 )) || usage; apps ;;
+  *) usage ;;
+esac

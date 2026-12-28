@@ -33,11 +33,11 @@ class TabletHealth(unittest.TestCase):
     def free(self, kib):
         self.program('df', f'printf "Filesystem 1024-blocks Used Available Capacity Mounted\\n/dev/x 9 9 {kib} 9%% /\\n"')
 
-    def health(self, *args, language='en', status=0):
+    def health(self, *args, language='en', status=0, **extra):
         self.write('language', language)
         env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', OMARCHY_HEALTH_ROOT=str(self.root),
                    OMARCHY_LANGUAGE_FILE=str(self.root / 'language'), XDG_RUNTIME_DIR=str(self.root),
-                   NOTIFIED=str(self.root / 'notified'))
+                   NOTIFIED=str(self.root / 'notified'), **extra)
         ran = subprocess.run([HEALTH, *args], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(ran.returncode, status, ran.stderr)
         self.assertEqual(ran.stderr, '')
@@ -67,6 +67,12 @@ class TabletHealth(unittest.TestCase):
         for text in ('Memory is running low', 'Less than 1 GiB', 'The tablet is hot', 'Suspend success: 3',
                      'soc: 85.0 °C', 'Battery: 42% Discharging'):
             self.assertIn(text, report)
+
+    def test_it_says_what_draws_the_desktop(self):
+        for name in ('LIBGL_ALWAYS_SOFTWARE', 'QT_QUICK_BACKEND'):
+            os.environ.pop(name, None)
+        self.assertIn('Drawing: GPU\n', self.health(WAYLAND_DISPLAY='wayland-0'))
+        self.assertIn('processor only', self.health(WAYLAND_DISPLAY='wayland-0', LIBGL_ALWAYS_SOFTWARE='1'))
 
     def test_messages_follow_the_desktops_language(self):
         self.free(512)
