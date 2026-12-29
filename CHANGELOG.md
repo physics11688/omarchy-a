@@ -14,6 +14,9 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- The Windows installer waits until Windows sees the iPad or iPhone, and says
+  how to plug it in, instead of ending with "this is WSL, which sees no USB
+  device".
 - Restart no longer needs a computer: it starts everything but the kernel
   again (`systemctl soft-reboot`), so the tablet does not fall back to iPadOS.
   Power off asks a second time, as only a computer starts Omarchy after it.

@@ -74,6 +74,27 @@ function Get-UsbipdVersion {
     return Get-VersionIn (Read-Program $path @('--version')).Text
 }
 
+# Rows of the devices Orchard works with: iPadOS, recovery, DFU, Pongo, m1n1,
+# Omarchy. One on a hub usbipd cannot share has no bus id, and is not listed.
+function Get-ConnectedDevice {
+    return @((Read-Program (Get-UsbipdPath) @('list')).Text -split '\r?\n' | Where-Object { $_ -match '^\d+-\d+\s+(05ac:(12|41|1014)|1209:316d)' })
+}
+
+# Orchard gives up at once when Windows has no device to hand to WSL.
+function Wait-Device([int]$seconds = 300) {
+    if (Get-ConnectedDevice) { return }
+    Write-Step 'iPad / iPhone を待っています'
+    Write-Host '- 充電専用ではないデータ対応ケーブルで、ハブを通さず PC に直接つなぎます。'
+    Write-Host '- 画面のロックを解除し、「信頼」が出たら押します。'
+    Write-Host '- つないであるのに進まないときは、ケーブルを挿し直すか、別の USB ポートを使います。'
+    $end = (Get-Date).AddSeconds($seconds)
+    while (!(Get-ConnectedDevice)) {
+        if ((Get-Date) -ge $end) { throw 'Windows が iPad / iPhone を見つけられませんでした。端末は変更していません。別のケーブルか USB ポートでつなぎ、もう一度実行してください。' }
+        Start-Sleep -Seconds 2
+    }
+    Write-Host '見つかりました。' -ForegroundColor Green
+}
+
 function Test-Distro {
     $names = (Read-Program 'wsl.exe' @('--list','--quiet')).Text -split '\r?\n' | ForEach-Object { $_.Trim() }
     return $names -contains $distro
@@ -160,10 +181,12 @@ function Set-KeepAwake([bool]$on) {
 
 # Runs $script in the environment's bash with this window as its terminal: the
 # installer asks questions there, so the output is never piped or captured.
+# vhci-hcd is WSL's side of the USB: until it is loaded, Orchard takes WSL for
+# a system without USB and stops instead of waiting for the device.
 # Base64 needs no quoting on the way through PowerShell and wsl.exe, and
 # leaves standard input alone. --exec also skips Ubuntu's first-run questions.
 function Invoke-Linux([string]$script) {
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script.Replace("`r", '')))
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("modprobe vhci-hcd 2>/dev/null || true`n" + $script.Replace("`r", '')))
     $file = '/root/.orchard-windows.sh'
     & wsl.exe --distribution $distro --user root --cd / --exec /bin/bash -c "echo $encoded|base64 -d>$file&&exec /bin/bash $file"
     if ($LASTEXITCODE -ne 0) { throw "Orchard が終了コード $LASTEXITCODE で終わりました。上の表示を確認してください。" }
@@ -361,7 +384,7 @@ function Show-Status {
     Write-Host "usbipd-win   $(if ($usbipd) { $usbipd } else { '未導入' })（$minimumUsbipd 以降が必要）"
     Write-Host "WSL 環境     $(if ($ready) { $distro } else { '未作成' })"
     if ($usbipd) {
-        $apple = (Read-Program (Get-UsbipdPath) @('list')).Text -split '\r?\n' | Where-Object { $_ -match '^\d+-\d+\s+(05ac:(12|41|1014)|1209:316d)' }
+        $apple = Get-ConnectedDevice
         if ($apple) { Write-Host "接続中の端末:`n$($apple -join "`n")" } else { Write-Host '接続中の端末: なし（ケーブルと「このコンピュータを信頼」を確認）' }
     }
     if ($ready) {
@@ -424,6 +447,7 @@ if ($Action -eq 'Restore') {
 if ($Action -eq 'Wifi') {
     if (!(Read-Wifi)) { Write-Host '中止しました。'; return }
     Write-Host '端末は Omarchy A を起動して USB でつないでおきます。'
+    Wait-Device
     Invoke-Linux 'export PATH="/root/.local/bin:$PATH"; orchard exec -- true </dev/null 2>/dev/null || { echo "端末のパスワードを入力してください（接続の許可を登録します）。"; orchard ssh-access; }'
     Send-Wifi 60
     return
@@ -438,6 +462,7 @@ if ($Action -eq 'Trial') {
 if ($Action -in 'Launch','LaunchTrial','Trial') {
     $command = @{ Launch = 'orchard launch'; LaunchTrial = 'orchard launch --disk'; Trial = "orchard install $source --disk" }[$Action]
     if ($Action -ne 'Trial') { Write-Step '端末を起動します' }
+    Wait-Device
     Set-KeepAwake $true
     try { Invoke-Linux ('export PATH="/root/.local/bin:$PATH"; exec ' + $command) } finally { Set-KeepAwake $false }
     return
@@ -451,6 +476,7 @@ Write-Host '- 途中で DFU モードへの操作が必要です。画面の案�
 Write-Host '- ノート PC は電源につなぎ、ふたを開けたままにしてください（実行中の自動スリープは止めます）。'
 Write-Warning '端末のデータが消えることがあります。必要なものは先にバックアップしてください（Omarchy A のデータは -Action Backup で保存し、後で -Action Restore で戻せます）。'
 if ((Read-Host '続けるには INSTALL と入力') -cne 'INSTALL') { Write-Host '中止しました。端末は変更していません。'; return }
+Wait-Device
 # Wi-Fi goes to the new system over SSH on the cable: this PC's key must be let in.
 $access = ''
 if ($wifiGiven) { $access = ' --ssh' }

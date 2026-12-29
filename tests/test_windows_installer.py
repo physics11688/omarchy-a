@@ -60,9 +60,11 @@ class Installer(unittest.TestCase):
         self.program('bin/winget.exe', '#!/bin/bash\necho "winget $*" >> "$T/calls"\necho 5.3.0 > "$T/usbipd"\n'
                      'cp "$T/usbipd.exe" "$T/bin/usbipd.exe"\n')
         self.program('usbipd.exe', '#!/bin/bash\n[[ $1 != --version ]] || echo "$(<"$T/usbipd")+12.Branch.master"\n'
+                     'if [[ $1 = list && -s $T/unplugged ]]; then sed -i 1d "$T/unplugged"; echo Connected:; exit; fi\n'
                      '[[ $1 != list ]] || printf "Connected:\\n1-4    05ac:12ab  Apple Mobile Device  Not shared\\n"\n')
         self.program('linux/curl', '#!/bin/bash\nwhile (( $# )); do [[ $1 != -o ]] || out=$2; shift; done\n'
                      'echo "echo tools-install \\$* >> $T/calls" > "$out"\n')
+        self.program('linux/modprobe', '#!/bin/bash\n')
         self.program('linux/ssh-keygen', '#!/bin/bash\n')
         self.program('linux/wslpath', '#!/bin/bash\necho "$2"\n')
         self.program('linux/orchard', '#!/bin/bash\nprintf "orchard" >> "$T/calls"; printf " [%s]" "$@" >> "$T/calls"; echo >> "$T/calls"\n'
@@ -162,6 +164,15 @@ class Installer(unittest.TestCase):
         self.assertIn('orchard [install] [omarchy-a] [--channel] [stable] [--disk]\n', calls)
         ran, calls = self.run_installer('-Action', 'LaunchTrial')
         self.assertIn('orchard [launch] [--disk]\n', calls)
+
+    def test_it_waits_for_the_device_to_be_plugged_in(self):
+        (self.tmp / 'wsl').write_text('2.5.7')
+        (self.tmp / 'unplugged').write_text('x\nx\nx\n')
+        ran, calls = self.run_installer('-Official')
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('iPad / iPhone を待っています', ran.stdout)
+        self.assertEqual((self.tmp / 'unplugged').read_text(), '')
+        self.assertIn('orchard [install]', calls)
 
     def test_the_wifi_typed_before_is_on_the_new_system(self):
         (self.tmp / 'wsl').write_text('2.5.7')
