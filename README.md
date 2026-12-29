@@ -111,7 +111,7 @@ curl -fsSL https://github.com/OrchardLinux/omarchy-a/releases/latest/download/in
 
 **インストールして動いた機種:** iPad mini 1、iPhone 4s、iPhone 5、iPad Air、iPad mini 2、iPad mini 3、iPhone 5s、iPad mini 4、iPhone 6、iPhone 6 Plus、iPod touch 6、iPad Air 2、iPad 5、iPhone 6s、iPhone 6s Plus、iPhone SE、iPad Pro 12.9-inch、iPad Pro 9.7-inch、iPad 6、iPad 7、iPhone 7、iPhone 7 Plus、Apple TV 4K (1st generation)、iPad Pro (10.5-inch)、iPad Pro 2 (12.9-inch)、iPhone 8、iPhone 8 Plus、iPhone X、iPad 8、iPad mini 5、iPhone XR、iPhone XS、iPhone XS Max、Galaxy S5 (SM-G900F)、Fire TV Stick (2nd generation)
 
-**GPU で滑らかに描画できる機種:** iPad mini 1、iPhone 4s、iPhone 5、iPad mini 4、iPhone 6、iPod touch 6、iPad 5、iPhone 6s、iPhone 6s Plus、iPhone SE、iPad Pro 9.7-inch、iPad 6、iPad 7、iPhone 7、iPhone 7 Plus、iPad Pro (10.5-inch)、iPad Pro 2 (12.9-inch)、iPhone 8、iPhone 8 Plus、iPad 8、iPhone XR、iPhone XS Max、Galaxy S5 (SM-G900F)、Fire TV Stick (2nd generation)
+**GPU で滑らかに描画できる機種:** iPad mini 1、iPhone 4s、iPhone 5、iPad mini 4、iPhone 6、iPhone 6 Plus、iPod touch 6、iPad 5、iPhone 6s、iPhone 6s Plus、iPhone SE、iPad Pro 9.7-inch、iPad 6、iPad 7、iPhone 7、iPhone 7 Plus、iPad Pro (10.5-inch)、iPad Pro 2 (12.9-inch)、iPhone 8、iPhone 8 Plus、iPad 8、iPhone XR、iPhone XS Max、Galaxy S5 (SM-G900F)、Fire TV Stick (2nd generation)
 
 <!-- supported:end -->
 
