@@ -14,6 +14,9 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+- The typing language at the top right (A or あ) switches at a finger's tap, on
+  it or close beside it. The bar ignored fingers there, so only a mouse or
+  Ctrl+Space switched it.
 - The Windows installer waits until Windows sees the iPad or iPhone, and says
   how to plug it in, instead of ending with "this is WSL, which sees no USB
   device".

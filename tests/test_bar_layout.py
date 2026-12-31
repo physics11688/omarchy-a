@@ -68,6 +68,29 @@ console.log(JSON.stringify({count, pages: [...Array(count + 1).keys()].map(ids),
         self.assertEqual(manifest['id'], 'omarchy.overflow')
         self.assertTrue((BAR / 'widgets' / manifest['entryPoints']['barWidget']).is_file())
 
+    @unittest.skipUnless(shutil.which('node'), 'node is required for bar model validation')
+    def test_a_tap_goes_to_the_nearest_widget_in_reach(self):
+        hits = json.loads(self.node(r"""
+const model = require(process.argv[1]);
+const at = (targets, x) => (model.touchTarget(targets, x, 44) || {id: null}).id;
+const a = {id: 'a', x: 100, width: 24}, b = {id: 'b', x: 130, width: 24}, wide = {id: 'wide', x: 0, width: 90};
+console.log(JSON.stringify({
+  one: [89, 90, 112, 134, 135].map(x => at([a], x)),
+  two: [120, 126, 128].map(x => at([a, b], x)),
+  wide: [0, 90, 91].map(x => at([wide], x)),
+  hidden: at([{...a, width: 0}], 100),
+  none: at([], 100),
+}));
+""", BAR / 'BarModel.js'))
+        self.assertEqual(hits, {'one': [None, 'a', 'a', 'a', None], 'two': ['a', 'a', 'b'],
+                                'wide': ['wide', 'wide', None], 'hidden': None, 'none': None})
+
+    def test_a_finger_switches_the_typing_language(self):
+        # The status icons ignore fingers, on a plain bar and beside a notch,
+        # but for a widget with a touchTap.
+        self.assertEqual((BAR / 'Bar.qml').read_text().count(' StatusTouchShield {'), 2)
+        self.assertIn('function touchTap()', (BAR / 'widgets/InputMethod.qml').read_text())
+
     def test_the_bar_layout_is_the_narrow_bars_source(self):
         bar = (BAR / 'Bar.qml').read_text()
         self.assertIn('layoutConfig = narrow ? BarModel.narrowLayout(configuredLayout, overflowPage) : configuredLayout', bar)

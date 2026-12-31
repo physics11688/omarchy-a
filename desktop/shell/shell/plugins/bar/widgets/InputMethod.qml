@@ -27,6 +27,15 @@ BarWidget {
     return "A"
   }
 
+  function toggle() {
+    if (item) item.activate()
+  }
+
+  // The bar's status icons ignore fingers; this one is for them.
+  function touchTap() {
+    toggle()
+  }
+
   visible: item !== null
   implicitWidth: visible ? button.implicitWidth : 0
   implicitHeight: button.implicitHeight
@@ -39,8 +48,6 @@ BarWidget {
     fontSize: Style.font.body
     horizontalMargin: 8
     tooltipText: Commons.I18n.t("bar.inputMethod")
-    onPressed: function(button) {
-      if (root.item) root.item.activate()
-    }
+    onPressed: root.toggle()
   }
 }

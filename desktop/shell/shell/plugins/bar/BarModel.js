@@ -1002,6 +1002,24 @@ function notchFloor(cutouts, position, screenName, logicalWidth, logicalHeight, 
   return Number(calibrated) > 0 ? Math.round(Number(calibrated)) : top
 }
 
+// Orchard: the target ({x, width, ...}) that a finger's tap at x means, or
+// null. One narrower than `reach` takes taps up to that width around its
+// middle; where two reach the tap, the nearer middle has it.
+function touchTarget(targets, x, reach) {
+  var best = null
+  var bestDistance = Infinity
+  for (var i = 0; i < targets.length; i++) {
+    var target = targets[i]
+    if (!(target.width > 0)) continue
+    var distance = Math.abs(x - (target.x + target.width / 2))
+    if (distance <= Math.max(target.width, reach) / 2 && distance < bestDistance) {
+      best = target
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
 // Orchard: where a notched panel's cutout is once the output is turned, as the
 // logical edge of the screen and the strip it covers, in logical pixels at the
 // current scale. A bar on a long edge never meets the notch then, but a
@@ -1115,6 +1133,7 @@ if (typeof module !== "undefined") {
     notchEars: notchEars,
     notchSafeArea: notchSafeArea,
     notchFloor: notchFloor,
+    touchTarget: touchTarget,
     parseCutouts: parseCutouts,
     parseScreens: parseScreens,
     parseRandrModes: parseRandrModes,

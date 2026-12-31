@@ -2007,16 +2007,9 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
         }
 
-        // Orchard: the status icons are a pointer's. A finger's tap on them
-        // does nothing (they only show state; the control center pulled down
-        // from here has the controls), while a pull still takes the touch to
-        // the centers (BarPanel's DragHandlers take over from this).
-        Item {
+        StatusTouchShield {
           anchors.fill: rightModules
-          TapHandler {
-            acceptedDevices: PointerDevice.TouchScreen
-            gesturePolicy: TapHandler.WithinBounds
-          }
+          pool: horizontalPool
         }
 
         // Where a display notch covers the middle of the bar, the center
@@ -2092,16 +2085,12 @@ Item {
 
           // Status icons still take pointer clicks only. Leave the overflow
           // button out of the touch shield so a finger can turn the page.
-          Item {
+          StatusTouchShield {
             x: notchedRight.x
             y: notchedRight.y
             width: Math.max(0, notchedRight.width - (notchedPool.overflowOnRight ? Style.bar.iconSlot : 0))
             height: notchedRight.height
-
-            TapHandler {
-              acceptedDevices: PointerDevice.TouchScreen
-              gesturePolicy: TapHandler.WithinBounds
-            }
+            pool: notchedPool
           }
         }
       }
@@ -2585,6 +2574,35 @@ Item {
       fillMode: Image.Stretch
       smooth: true
       opacity: 0.22
+    }
+  }
+
+  // Orchard: the status icons are a pointer's. A finger's tap on them does
+  // nothing (they only show state; the control center pulled down from here
+  // has the controls), while a pull still takes the touch to the centers
+  // (BarPanel's DragHandlers take over from this). A widget that a finger does
+  // operate has a touchTap(), and gets the taps on it and close beside it.
+  component StatusTouchShield: Item {
+    id: touchShield
+
+    property var pool: null
+
+    TapHandler {
+      acceptedDevices: PointerDevice.TouchScreen
+      gesturePolicy: TapHandler.WithinBounds
+      onTapped: function(eventPoint) {
+        var hosts = touchShield.pool ? touchShield.pool.hosts : {}
+        var targets = []
+        for (var key in hosts) {
+          var host = hosts[key]
+          var widget = host.activeItem
+          if (!host.owner || host.owner.region !== "right" || !widget || !widget.visible
+              || typeof widget.touchTap !== "function") continue
+          targets.push({ x: host.mapToItem(touchShield, 0, 0).x, width: host.width, widget: widget })
+        }
+        var target = BarModel.touchTarget(targets, eventPoint.position.x, Style.space(44))
+        if (target) target.widget.touchTap()
+      }
     }
   }
 
